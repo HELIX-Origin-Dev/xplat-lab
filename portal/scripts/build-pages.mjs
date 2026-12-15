@@ -36,14 +36,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import { loadUmd } from './lib/load-umd.mjs';
 import { importProjectDocs } from './lib/import-project-docs.mjs';
 
-const require = createRequire(import.meta.url);
-const yaml = require('../assets/js/vendor/js-yaml.min.js');
-const markedModule = require('./vendor/marked.min.js');
+const yaml = loadUmd(import.meta.url, '../assets/js/vendor/js-yaml.min.js');
+const markedModule = loadUmd(import.meta.url, './vendor/marked.min.js');
 const marked = markedModule.marked || markedModule;
-marked.setOptions({ gfm: true, breaks: false });
+// marked dropped setOptions() in newer majors in favor of marked.use().
+if (typeof marked.setOptions === 'function') {
+  marked.setOptions({ gfm: true, breaks: false });
+} else if (typeof marked.use === 'function') {
+  marked.use({ gfm: true, breaks: false });
+}
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.resolve(process.argv[2] || path.join(ROOT_DIR, '_site'));

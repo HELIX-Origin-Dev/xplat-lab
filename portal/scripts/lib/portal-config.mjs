@@ -6,11 +6,10 @@
 // Keep the two merges in sync when adding config sections.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { loadUmd } from './load-umd.mjs';
 import { PORTAL_CONFIG } from '../../assets/js/config.js';
 
-const require = createRequire(import.meta.url);
-const yaml = require('../../assets/js/vendor/js-yaml.min.js');
+const yaml = loadUmd(import.meta.url, '../../assets/js/vendor/js-yaml.min.js');
 
 function pickString(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;

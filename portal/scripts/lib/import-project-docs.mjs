@@ -17,10 +17,9 @@
 // never fails because of importing.
 
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { loadUmd } from './load-umd.mjs';
 
-const require = createRequire(import.meta.url);
-const yaml = require('../../assets/js/vendor/js-yaml.min.js');
+const yaml = loadUmd(import.meta.url, '../../assets/js/vendor/js-yaml.min.js');
 
 const TIMEOUT_MS = 15000;
 
