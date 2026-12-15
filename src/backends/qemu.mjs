@@ -1,0 +1,381 @@
+/**
+ * QEMU backend — the default executor. A named instance runs as a headless
+ * VM driven entirely from the command line.
+ *
+ * This is the port of the proven `linux-dev` harness, generalized to named
+ * instances, with every lesson it learned encoded:
+ *
+ *  - Serial console goes to a **file chardev only** (`-serial chardev:…`).
+ *    On Windows a stdio redirect silently discards serial output, and
+ *    opening the same path via both stdio and file collides — qemu dies
+ *    at startup either way. `-monitor none` keeps the monitor off stdio.
+ *  - Fast-fail: a bad flag kills qemu within milliseconds, so startup checks
+ *    liveness after 2s instead of leaving the caller waiting minutes for an
+ *    SSH session that can never exist.
+ *  - `ssh` parses `ssh opts destination command` — destination comes before
+ *    the remote command, always.
+ *  - The cloud-init seed is an HTTP server (NoCloud via the SMBIOS serial),
+ *    not a fabricated CIDATA ISO.
+ *
+ * Everything binds to loopback; nothing is exposed to the LAN.
+ */
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import http from 'node:http';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+
+import { NODE_MAJOR, QEMU_EXE, QEMU_IMG, imageFile } from '../config.mjs';
+import { t } from '../i18n/index.mjs';
+import { remoteCommand } from '../util.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function isPortOpen(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host: '127.0.0.1' });
+    const done = (value) => {
+      socket.destroy();
+      resolve(value);
+    };
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+    socket.setTimeout(1500, () => done(false));
+  });
+}
+
+/**
+ * Build the QEMU backend bound to one instance's directory layout.
+ * Selection between backends lives in ./index.mjs — nothing here knows
+ * about Docker.
+ */
+export function buildQemuBackend(instance, entryScript, dir, instanceKey) {
+  const P = {
+    dir,
+    disk: path.join(dir, 'disk.qcow2'),
+    key: path.join(dir, 'id_ed25519'),
+    knownHosts: path.join(dir, 'known_hosts'),
+    bootLog: path.join(dir, 'boot.log'),
+    serveLog: path.join(dir, 'serve.log'),
+    state: path.join(dir, 'vm-state.json'),
+    userData: path.join(dir, 'user-data'),
+    metaData: path.join(dir, 'meta-data'),
+    pidFile: path.join(dir, 'qemu.pid'),
+  };
+  const baseImage = imageFile(instance.image);
+  const label = instance.name;
+
+  const log = (msg) => process.stdout.write(`[${label}] ${msg}\n`);
+  const die = (msg) => {
+    process.stderr.write(`[${label}] ERROR: ${msg}\n`);
+    process.exit(1);
+  };
+
+  const readState = () => {
+    try {
+      return JSON.parse(fs.readFileSync(P.state, 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+
+  const sshArgs = (extra = []) => [
+    '-p', String(instance.sshPort),
+    '-i', P.key,
+    '-o', `UserKnownHostsFile=${P.knownHosts}`,
+    '-o', 'StrictHostKeyChecking=accept-new',
+    '-o', 'ConnectTimeout=5',
+    '-o', 'BatchMode=yes',
+    // Destination BEFORE the remote command — ssh parses `ssh opts dest cmd`.
+    `${instance.user}@127.0.0.1`,
+    ...extra,
+  ];
+
+  function generateKey() {
+    if (fs.existsSync(P.key) && fs.existsSync(`${P.key}.pub`)) return;
+    log(t('qemu-generating-key'));
+    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', P.key]);
+  }
+
+  function writeSeedFiles() {
+    const pubkey = fs.readFileSync(`${P.key}.pub`, 'utf8').trim();
+    const userData = `#cloud-config
+# ${label} — first-boot provisioning. Bump instanceId in src/config.mjs to
+# re-run this on an existing disk.
+hostname: ${instance.name}
+manage_etc_hosts: true
+users:
+  - name: ${instance.user}
+    gecos: Test user
+    groups: [adm, sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${pubkey}
+ssh_pwauth: false
+package_update: true
+write_files:
+  - path: /usr/local/sbin/provision-xplat.sh
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      # 2 GB swap: the host has 4 GB RAM total, guests get 1.5 GB.
+      if [ ! -f /swapfile ]; then
+        fallocate -l 2G /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+        grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      fi
+      # Node.js (same major as the host) — the test suites run in this guest.
+      if ! command -v node >/dev/null 2>&1; then
+        curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash -
+        apt-get install -y nodejs
+      fi
+      {
+        node --version
+        npm --version
+        swapon --show
+      } > /var/tmp/xplat-provisioned
+runcmd:
+  - [/usr/local/sbin/provision-xplat.sh]
+`;
+    const metaData = `instance-id: ${instance.instanceId}\nlocal-hostname: ${instance.name}\n`;
+    fs.writeFileSync(P.userData, userData);
+    fs.writeFileSync(P.metaData, metaData);
+    log(t('qemu-seed-written'));
+  }
+
+  return {
+    kind: 'qemu',
+    dir: P.dir,
+    sshPort: instance.sshPort,
+
+    create() {
+      // The instance directory must exist before ssh-keygen writes into it.
+      fs.mkdirSync(P.dir, { recursive: true });
+      if (!fs.existsSync(QEMU_EXE)) die(t('qemu-need-qemu', { path: QEMU_EXE }));
+      if (!fs.existsSync(QEMU_IMG)) die(t('qemu-need-img', { path: QEMU_IMG }));
+      if (!fs.existsSync(baseImage)) die(t('qemu-need-image', { path: baseImage }));
+      generateKey();
+      writeSeedFiles();
+      if (fs.existsSync(P.disk)) {
+        log(t('qemu-disk-exists', { path: P.disk }));
+        return;
+      }
+      log(t('qemu-creating-disk'));
+      spawnSync(
+        QEMU_IMG,
+        ['create', '-f', 'qcow2', '-b', baseImage, '-F', 'qcow2', P.disk, instance.diskVirtualSize],
+        { stdio: 'inherit' }
+      );
+      log(t('qemu-created'));
+    },
+
+    /** Internal: the cloud-init seed server, spawned detached by start(). */
+    serve() {
+      const files = { '/user-data': P.userData, '/meta-data': P.metaData, '/vendor-data': null };
+      const server = http.createServer((req, res) => {
+        const url = (req.url ?? '/').split('?')[0];
+        const target = files[url];
+        process.stdout.write(`[serve] ${req.method} ${url}\n`);
+        if (target === undefined) return void res.writeHead(404).end();
+        if (target === null) return void res.writeHead(200, { 'content-type': 'text/plain' }).end('');
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end(fs.readFileSync(target));
+      });
+      // Loopback only: the guest reaches this via QEMU's NAT at 10.0.2.2.
+      server.listen(instance.seedPort, '127.0.0.1', () => {
+        process.stdout.write(`[serve] listening on 127.0.0.1:${instance.seedPort}\n`);
+      });
+    },
+
+    async start() {
+      if (!fs.existsSync(P.disk)) die(t('qemu-no-disk'));
+      if (readState()) log(t('qemu-already-state'));
+
+      const serveLogFd = fs.openSync(P.serveLog, 'a');
+      const serve = spawn(
+        process.execPath,
+        // The seed server is a fresh CLI invocation: it needs the instance
+        // KEY (e.g. "ubuntu"), not the display name ("xplat-ubuntu") —
+        // passing the name made it die with "unknown instance" and the
+        // guest waited forever for cloud-init data that never arrived.
+        [entryScript, 'serve', '--instance', instanceKey],
+        { detached: true, stdio: ['ignore', serveLogFd, serveLogFd] }
+      );
+      serve.unref();
+
+      const args = [
+        '-name', instance.name,
+        '-machine', 'q35,kernel-irqchip=off',
+        '-accel', 'whpx', // fallback 'tcg' if the hypervisor refuses
+        '-cpu', 'max', // fallback 'qemu64' on CPUID faults
+        '-smp', String(instance.cpus),
+        '-m', String(instance.ramMb),
+        '-drive', `file=${P.disk},if=virtio,format=qcow2`,
+        '-netdev', `user,id=n0,hostfwd=tcp:127.0.0.1:${instance.sshPort}-:22`,
+        '-device', 'virtio-net-pci,netdev=n0',
+        '-smbios', `type=1,serial=ds=nocloud;s=http://10.0.2.2:${instance.seedPort}/`,
+        '-display', 'none',
+        '-chardev', `file,id=ser0,path=${P.bootLog}`,
+        '-serial', 'chardev:ser0', // file only — see header (stdio discards on Windows)
+        '-monitor', 'none',
+        '-pidfile', P.pidFile,
+        '-no-reboot',
+      ];
+
+      log(t('qemu-booting', { name: instance.name, ram: instance.ramMb, cpus: instance.cpus }));
+      fs.appendFileSync(P.bootLog, `\n===== start ${new Date().toISOString()} =====\n`);
+      const qemu = spawn(QEMU_EXE, args, {
+        detached: true,
+        stdio: ['ignore', 'inherit', 'inherit'],
+      });
+      qemu.unref();
+
+      await sleep(2000); // fast-fail window
+      try {
+        process.kill(qemu.pid, 0);
+      } catch {
+        spawnSync('taskkill', ['/PID', String(serve.pid), '/T', '/F'], { stdio: 'ignore' });
+        die(t('qemu-exited-at-startup', { log: P.bootLog }));
+      }
+      try {
+        process.kill(serve.pid, 0);
+      } catch {
+        spawnSync('taskkill', ['/PID', String(qemu.pid), '/T', '/F'], { stdio: 'ignore' });
+        die(t('qemu-serve-died', { log: P.serveLog }));
+      }
+
+      fs.writeFileSync(
+        P.state,
+        JSON.stringify(
+          { qemuPid: qemu.pid, servePid: serve.pid, startedAt: new Date().toISOString() },
+          null,
+          2
+        )
+      );
+      log(t('qemu-started', { qemuPid: qemu.pid, servePid: serve.pid }));
+    },
+
+    async wait(timeoutSec = 420) {
+      const deadline = Date.now() + timeoutSec * 1000;
+      log(t('qemu-waiting-ssh', { port: instance.sshPort, timeout: timeoutSec }));
+      let lastError = '';
+      while (Date.now() < deadline) {
+        // Fail loud and early if the seed server died: without it the guest
+        // can never provision, and waiting out the full timeout would hide
+        // a dead process behind a wall of SSH banner noise.
+        const st = readState();
+        if (st?.servePid) {
+          let serveAlive = true;
+          try { process.kill(st.servePid, 0); } catch { serveAlive = false; }
+          if (!serveAlive) {
+            process.stdout.write('\n');
+            let tail = '';
+            try {
+              tail = fs.readFileSync(P.serveLog, 'utf8').trim().split('\n').filter(Boolean).slice(-3).join('\n');
+            } catch { /* log not readable — the path in the message is enough */ }
+            die(t('qemu-serve-died', { log: P.serveLog }) + (tail ? `\n${tail}` : ''));
+          }
+        }
+        if (await isPortOpen(instance.sshPort)) {
+          // Port open is not proof — require a real authenticated session.
+          // Probe output is captured, not inherited: banner-exchange noise
+          // from a half-booted sshd is expected, not an error to show.
+          // Quiet progress dots instead; only a real timeout surfaces the
+          // last SSH error.
+          const probe = spawnSync('ssh', sshArgs(['echo', 'xplat ready']), {
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 30000,
+          });
+          if (probe.status === 0) {
+            process.stdout.write('\n');
+            log(t('qemu-ssh-up'));
+            return;
+          }
+          lastError =
+            (probe.stderr?.toString() ?? '').trim().split('\n').filter(Boolean).pop() ?? '';
+        }
+        process.stdout.write('.');
+        await sleep(5000);
+      }
+      process.stdout.write('\n');
+      die(
+        t('qemu-ssh-timeout', { timeout: timeoutSec, log: P.bootLog }) +
+          (lastError ? `\n${t('qemu-ssh-last-error', { error: lastError })}` : '')
+      );
+    },
+
+    async status() {
+      const state = readState();
+      if (!state) {
+        log(t('qemu-not-started'));
+        return;
+      }
+      log(
+        t('qemu-status-started', {
+          time: state.startedAt,
+          qemuPid: state.qemuPid,
+          servePid: state.servePid,
+        })
+      );
+      const up = await isPortOpen(instance.sshPort);
+      log(up ? t('qemu-ssh-reachable') : t('qemu-ssh-unreachable'));
+    },
+
+    stop() {
+      const state = readState();
+      if (!state) {
+        log(t('qemu-not-running'));
+        return;
+      }
+      log(t('qemu-stopping'));
+      spawnSync('ssh', sshArgs(['sudo', 'poweroff']), { stdio: 'inherit', timeout: 15000 });
+
+      const deadline = Date.now() + 30000;
+      while (Date.now() < deadline) {
+        const alive = spawnSync('tasklist', ['/FI', `PID eq ${state.qemuPid}`, '/NH'], {
+          encoding: 'utf8',
+        });
+        if (!String(alive.stdout ?? '').includes(String(state.qemuPid))) break;
+        spawnSync('ping', ['-n', '2', '127.0.0.1'], { stdio: 'ignore' });
+      }
+
+      for (const pid of [state.qemuPid, state.servePid]) {
+        if (!pid) continue;
+        spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      }
+      fs.rmSync(P.state, { force: true });
+      log(t('qemu-stopped'));
+    },
+
+    reset() {
+      this.stop();
+      fs.rmSync(P.disk, { force: true });
+      log(t('qemu-reset'));
+    },
+
+    run(argv) {
+      // `--cwd <dir>` runs the command in a guest directory; the `cd … && …`
+      // is assembled here — host-shell quoting makes compound commands unsafe.
+      let cwd = null;
+      const cwdIdx = argv.indexOf('--cwd');
+      if (cwdIdx !== -1) {
+        cwd = argv[cwdIdx + 1];
+        if (!cwd) die(t('qemu-cwd-requires'));
+        argv = [...argv.slice(0, cwdIdx), ...argv.slice(cwdIdx + 2)];
+      }
+      if (argv.length === 0) die(t('qemu-usage-run'));
+      const command = cwd ? `cd ${cwd} && ${remoteCommand(argv)}` : remoteCommand(argv);
+      const res = spawnSync('ssh', sshArgs([command]), { stdio: 'inherit', timeout: 600000 });
+      return res.status ?? 1;
+    },
+
+    ssh() {
+      return spawnSync('ssh', sshArgs(), { stdio: 'inherit' }).status ?? 1;
+    },
+  };
+}

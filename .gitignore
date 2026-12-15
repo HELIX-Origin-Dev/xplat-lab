@@ -1,0 +1,72 @@
+# ════════════════════════════════════════════════════════════════════════════
+#  Git ignore rules
+#
+#  Grouped by purpose. Build output is ignored; per-machine configuration
+#  (xplat.local.json) is never tracked — tracked files stay portable.
+# ════════════════════════════════════════════════════════════════════════════
+
+# ── Dependencies ──────────────────────────────────────────────────────────
+node_modules/
+
+# ── Build output ──────────────────────────────────────────────────────────
+# The portal site builds into portal/_site/.
+portal/_site/
+
+# ── Caches ────────────────────────────────────────────────────────────────
+.npm-cache/
+_cacache/
+_update-notifier-last-checked
+
+# ── Local configuration ───────────────────────────────────────────────────
+# Directory layout only (tool locations, cache/instance roots) — values are
+# per-machine and must never be committed.
+xplat.local.json
+
+# ── Secrets & credentials ─────────────────────────────────────────────────
+# Never commit certificates, keys or environment files.
+cert/
+certs/
+*.pem
+*.key
+*.pfx
+*.p12
+.env
+*.env
+.env.*
+!.env.example
+
+# ── Logs ──────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Tests & coverage ──────────────────────────────────────────────────────
+coverage/
+*.lcov
+.nyc_output/
+
+# ── Editors & tooling ─────────────────────────────────────────────────────
+.vscode/
+.idea/
+.opencode/
+*.swp
+*.swo
+
+# ── Agent artifacts ───────────────────────────────────────────────────────
+AGENTS.md
+HANDOFF.md
+CLAUDE.md
+.cursor/
+.continue/
+research/
+
+# ── OS artifacts ──────────────────────────────────────────────────────────
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# ── Scratch / temporary ───────────────────────────────────────────────────
+*.tmp
+*.bak
+*.orig
+*.tgz

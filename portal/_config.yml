@@ -1,0 +1,73 @@
+# xplat-lab documentation — configuration for the Obsidian theme.
+# Docs-only site: content lives in _docs/ (user + developer guides).
+# Consumed at build time by scripts/build-pages.mjs and at runtime by
+# assets/js/site-config.js (merged over assets/js/config.js defaults).
+
+title: "xplat-lab Documentation"
+description: "User and developer documentation for xplat-lab — fetchable, checksum-verified Linux test environments that run from any command line: QEMU VMs by default, containers on request."
+logo: /assets/img/logo.svg
+color_scheme: dark
+
+aux_links:
+  GitHub: https://github.com/HELIX-Origin-Dev/xplat-lab
+
+org:
+  login: HELIX-Origin-Dev
+  display_name: HELIX Origin
+
+portal:
+  domain: xplat-lab.helix-origin.club
+  hub_url: https://www.helix-origin.club
+  health_worker_url: https://health.helix-origin.club/health
+  health_dashboard_url: https://health.helix-origin.club/
+  wildcard_docs_base: helix-origin.club
+
+# Feature toggles. Docs-only site: no catalog/discussions/health widgets —
+# those live on the org hub. Search is on: this documentation is a public
+# reference and deserves it.
+features:
+  discussions: false
+  announcements: false
+  repo_catalog: false
+  domain_health: false
+  mermaid: true
+
+discussions:
+  repo: HELIX-Origin-Dev/.github
+  repo_id: R_kgDOWCsWNg
+  category: General
+  category_id: DIC_kwDOWCsWNs4DMY99
+
+announcements:
+  category: Announcements
+  limit: 20
+
+site:
+  cache_ttl_ms: 300000
+
+catalog:
+  excluded_repos: [.github, xplat-lab]
+  excluded_health_hosts: []
+  repos: {}
+
+header:
+  brand_label: "xplat-lab"
+
+footer:
+  content: HELIX Origin — xplat-lab.helix-origin.club
+
+search:
+  enabled: true
+
+heading_anchors: true
+
+collections:
+  docs:
+    label: Documentation
+    index_label: Docs
+    book_title: "xplat-lab Documentation"
+    layout: docs
+    source: _docs
+    output: true
+    permalink: /:slug/
+    index: /
