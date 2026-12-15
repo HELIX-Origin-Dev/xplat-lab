@@ -17,8 +17,15 @@ function log(msg) {
   process.stdout.write(`[xplat] ${msg}\n`);
 }
 
-function sha256File(filePath) {
-  const hash = createHash('sha256');
+/**
+ * Hash a file with the algorithm its checksum listing uses: SHA-256
+ * listings are 64 hex chars, SHA-512 listings 128. Hashing a SHA-512
+ * listing with SHA-256 can never match — Debian would re-download and
+ * fail verification forever (caught before first Debian fetch).
+ */
+export function hashFileForExpected(filePath, expectedHex) {
+  const algo = expectedHex.length === 128 ? 'sha512' : 'sha256';
+  const hash = createHash(algo);
   hash.update(fs.readFileSync(filePath));
   return hash.digest('hex');
 }
@@ -67,7 +74,7 @@ export function fetchImage(imageName) {
 
   if (fs.existsSync(target)) {
     log(t('img-verifying', { file: image.file }));
-    const actual = sha256File(target);
+    const actual = hashFileForExpected(target, expected);
     if (actual === expected) {
       log(t('img-verified', { name: imageName, hash: expected.slice(0, 12) }));
       return target;
@@ -82,7 +89,7 @@ export function fetchImage(imageName) {
   });
 
   log(t('img-verifying', { file: image.file }));
-  const actual = sha256File(target);
+  const actual = hashFileForExpected(target, expected);
   if (actual !== expected) {
     fs.rmSync(target, { force: true });
     throw new Error(
