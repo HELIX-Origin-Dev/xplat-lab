@@ -1,52 +1,86 @@
 ---
-title: "xplat-lab"
-description: "Fetchable, checksum-verified Linux test environments that run from any command line — QEMU VMs by default, containers on request."
-slug: "index"
-category: "Home"
-weight: 0
+title: "XPlat Lab Documentation"
+description: "User and developer documentation for XPlat Lab — fetchable, checksum-verified Linux test environments (QEMU by default, containers on request) with a two-pane TUI and Fluent localization."
+permalink: /
+layout: docs
+book: docs
+modal: false
+hero:
+  eyebrow: HELIX Origin • Documentation
+  title: "XPlat Lab"
+  lead: "Fetchable, checksum-verified Linux test environments you can create, boot, and run commands in from any command line — on Windows, macOS, or Linux hosts."
+  actions:
+    - label: "Getting Started"
+      url: /user/getting-started/
+      style: primary
+    - label: GitHub Repository
+      url: https://github.com/HELIX-Origin-Dev/xplat-lab
 ---
 
-# xplat-lab
+**XPlat Lab** gives you named, repeatable Ubuntu and Debian environments for
+testing software where it will actually run — with the images downloaded on
+demand and checked against the distro's own published checksums.
 
-**Linux test environments you can fetch, verify and run from any command
-line.** xplat-lab gives you named, repeatable Ubuntu and Debian environments
-for testing software where it will actually run — with the images downloaded
-on demand and checked against the distro's own published checksums.
+Nothing huge lives in the repository. Cloud images are fetched and verified at
+first use (and re-verified on every `fetch`); the tool itself is a small set of
+dependency-light Node.js scripts. Instance state — keys, disks, logs — lives
+in per-machine directories outside the source tree, resolved portably (see
+[Getting Started](/user/getting-started/#configuration)).
 
-- **Nothing huge in the repository.** Cloud images are fetched and verified
-  at first use; the tool itself is a small set of scripts.
-- **QEMU by default** — a real VM with a real kernel and a real block
-  filesystem: ground truth for filename semantics, packaging and kernel
-  behaviour. **Docker on request** — the same commands, far lighter, for
-  quick iteration.
-- **Named instances** — `ubuntu`, `debian`, and more: each instance is
-  independent, so a two-VM setup is just two names.
-- **One command surface.** `fetch`, `create`, `start`, `run`, `ssh`, `stop`,
-  `reset` — the same verbs whatever the backend.
-- **A two-pane TUI** — `node scripts/tui.mjs` opens a live control surface:
-  actions on the left, live status and streaming output on the right.
-- **Speaks your language** — the interface follows your system locale, with
-  per-message fallback to English.
+```mermaid
+flowchart LR
+    Fetch["fetch<br/>(download +<br/>checksum verify)"] --> Create["create<br/>(keys, seed data,<br/>disk overlay)"]
+    Create --> Start["start<br/>(boot VM / container)"]
+    Start --> Wait["wait<br/>(SSH or exec<br/>answers)"]
+    Wait --> Run["run / ssh / TUI<br/>(work inside)"]
+    Run --> Stop["stop<br/>(graceful shutdown)"]
+    Stop --> Reset["reset<br/>(discard state,<br/>reprovision fresh)"]
+```
+
+> [!TIP]
+> The checksum is the point: every image is verified against the distro's own
+> published listing before first use, and a mismatch aborts instead of
+> booting something unverifiable.
 
 ## What it is for
 
-- testing software against real Linux filesystem and kernel behaviour;
-- verifying packaging (AppImage, .deb) in the environment it targets;
-- reproducing "works on my machine" — precisely and repeatably;
-- running test suites in Linux from a Windows, macOS or Linux host.
+- Testing software against **real Linux filesystem and kernel behaviour** —
+  filename semantics, packaging edge cases, path handling — not approximations.
+- Verifying **packaging** (AppImage, `.deb`, tarballs) inside the environment
+  it targets, not just on the build host.
+- Reproducing *"works on my machine"* precisely and repeatably: the same
+  named instance, the same image hash, every time.
+- Running your **test suites in Linux** from a Windows, macOS, or Linux host —
+  locally via QEMU, or in CI via the org test gate.
+- Keeping **two environments side by side** (Ubuntu + Debian) with one
+  command surface: `fetch`, `create`, `start`, `run`, `ssh`, `stop`, `reset`.
+
+## Backends at a glance
+
+| | QEMU (default) | Docker (optional) |
+| --- | --- | --- |
+| Fidelity | Ground truth: real VM, real kernel, block filesystem | Host kernel, overlayfs — faster, lighter |
+| Boot | ~30s, cloud-init provisioning | Seconds, one-shot provisioning |
+| RAM | 1.5 GB guest by default | `--memory` cap, usually far less |
+| Best for | Filesystem/kernel/packaging truth | Quick iteration, most suites |
+
+Both backends expose the **same verbs**; only the executor changes
+(`--backend docker`). See [Backends](/user/backends/) for the deep dive.
 
 ## Quick taste
 
 ```
 node scripts/tui.mjs                   # or drive it from the two-pane TUI
-node scripts/vm.mjs fetch            # download + verify the images
-node scripts/vm.mjs create           # prepare the ubuntu instance
-node scripts/vm.mjs start            # boot it
-node scripts/vm.mjs wait             # block until it answers
-node scripts/vm.mjs run uname -a     # run anything inside it
-node scripts/vm.mjs stop             # shut it down
+node scripts/vm.mjs fetch              # download + verify the images
+node scripts/vm.mjs create             # prepare the ubuntu instance
+node scripts/vm.mjs start              # boot it
+node scripts/vm.mjs wait               # block until it answers
+node scripts/vm.mjs run uname -a       # run anything inside it
+node scripts/vm.mjs stop               # shut it down
 ```
 
-Continue with [Getting started](user/getting-started.md), explore
-[the TUI](user/tui.md), or jump to the
-[CLI reference](user/cli-reference.md).
+## Where to Start
+
+- **New users:** [Getting Started](/user/getting-started/) takes you from clone to a running environment, then the [CLI Reference](/user/cli-reference/) is the complete command surface.
+- **Daily workflows:** [The TUI](/user/tui/) for the two-pane control surface, [Images & Instances](/user/images-and-instances/) for catalog/state management, and [Troubleshooting](/user/troubleshooting/) when something misbehaves.
+- **Contributors:** [Architecture](/developer/architecture/), [Extending](/developer/extending/), and [Testing](/developer/testing/).

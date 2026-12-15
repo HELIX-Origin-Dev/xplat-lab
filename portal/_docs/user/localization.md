@@ -1,57 +1,104 @@
 ---
 title: "Localization"
-description: "xplat-lab speaks your system locale — how detection works, what ships, and how to add a language."
+description: "How XPlat Lab picks your language — Fluent catalogs, gettext-style locale resolution, per-message fallback, and CLDR plurals."
 slug: "user/localization"
 category: "User"
 weight: 6
 ---
 
-## Out of the box
+XPlat Lab's interface (CLI and TUI alike) is localized with
+[Project Fluent](https://projectfluent.org/): messages live in
+`locales/<locale>.ftl` catalogs and are looked up through a **fallback
+chain**, so a partially translated catalog is always shippable.
 
-xplat-lab displays in **your system locale** — no flags, no configuration.
-Detection follows the gettext convention, first match wins:
+## Shipped catalogs
 
-1. `LANGUAGE` (a preference list, e.g. `de:en`)
+| Locale | Language |
+| --- | --- |
+| `en` | English (source locale — always present, always last in the chain) |
+| `de` | Deutsch |
+| `fr` | Français |
+| `es` | Español |
+| `pt-BR` | Português (Brasil) |
+| `ja` | 日本語 |
+| `zh-Hans` | 简体中文 |
+| `ru` | Русский |
+
+Catalogs are discovered from disk (`locales/*.ftl`) at runtime — no
+registry to update when adding one, though the test suite pins which
+catalogs exist and that each parses cleanly.
+
+## How your locale is chosen
+
+Resolution is gettext-style, most-wanted first:
+
+1. `LANGUAGE` — a preference *list* (comma-separated, e.g. `de,fr,en`).
 2. `LC_ALL`
 3. `LC_MESSAGES`
 4. `LANG`
-5. the platform's own idea of the locale (on Windows, the system culture)
+5. The platform's own locale (on Windows, the system culture via ICU;
+   elsewhere, `Intl` defaults).
 
-Tags are normalized to BCP 47 (`de_DE.UTF-8` → `de-DE`, `pt_BR` → `pt-BR`)
-and matched against the shipped catalogs.
+Tags are normalized to BCP 47 (encodings/modifiers stripped,
+`pt_BR` → `pt-BR`, non-locale noise like `C` rejected), then matched
+against available catalogs with Fluent's language negotiation
+(`matching` strategy). The resulting chain **always ends in English**:
+lookups can never dead-end.
 
-## Languages shipped
+Per system:
 
-English (source), German, French, Spanish, Brazilian Portuguese, Japanese,
-Simplified Chinese and Russian.
+```
+# Linux / macOS (bash/zsh)
+LANGUAGE=de:en xplat …        # or simply:
+export LANG=fr_FR.UTF-8
+node scripts/vm.mjs status
 
-## Fallback is per message
+# Windows (PowerShell) — sets it for the session
+$env:LANGUAGE = 'ja'
+node scripts/vm.mjs status
+```
 
-A message missing from your language appears in **English** — not a blank,
-not a raw id, and never a half-translated screen. Partial catalogs are
-therefore always shippable, and languages can grow over time.
+There is no config-file setting for language; environment is the knob,
+which keeps behaviour identical across CLI, TUI, and scripts.
 
-Plural and grammar rules are handled by [Project
-Fluent](https://projectfluent.org/) using CLDR categories: "1 строка",
-"3 строки", "5 строк" in Russian; "1 line" / "2 lines" in English; one form
-in Japanese. Nothing is English-shaped by construction.
+## Fallback behaviour
 
-## Adding or improving a language
+For every message id, the chain is walked in order:
 
-1. Copy `locales/en.ftl` to `locales/<tag>.ftl` (e.g. `ko.ftl`).
-2. Translate the values — the message ids on the left stay as they are.
-   Every Fluent feature is available: plurals via `{ $count -> … }`,
-   placeholders as `{ $name }`.
-3. Translate as much or as little as you like; missing messages fall back.
-4. Run `node scripts/test.mjs` — the suite parses every catalog and checks
-   the core surface resolves in every locale.
+1. First locale in the chain that has the message **wins** (per-message
+   fallback — a catalog missing one string doesn't fall back wholesale).
+2. A formatting error (bad placeholder value) degrades to the next
+   locale instead of throwing — one bad message must never crash the UI.
+3. If no catalog has the id, the message id itself is shown. This is a
+   bug signal, not a normal path; the test suite resolves every id the
+   code uses against the source catalog.
 
-No code changes are needed: the catalog file name is the locale tag, and
-detection picks it up automatically.
+Fluent isolates (`useIsolating: false`) are disabled for rendering:
+bidi isolate characters show as mystery spacing in most terminals, and
+this UI is not a bidi context.
 
-## What is not translated
+## Plurals and grammar
 
-Guest-side content stays as the guest produces it: a test suite's own output,
-cloud-init provisioning scripts, and `boot.log` serial console text. The
-tool's own interface — TUI, CLI help, progress and error messages — is what
-localization covers.
+Plural selection is Fluent's job, driven by CLDR categories per locale —
+nothing is hand-rolled. English/German/French/Spanish/Portuguese/Russian
+use their `one`/`other` shapes as appropriate; Russian additionally has
+`few`/`many` under CLDR rules for its categories. Messages that need
+count-sensitive grammar use Fluent select expressions keyed on the
+count argument; the test suite asserts every shipped catalog implements
+the plural categories its locale requires.
+
+This is also why localization here means *linguistic* adaptation, not
+word-for-word translation: register, word order around placeholders, and
+plural grammar are per-locale concerns, reviewed as text — see
+[Extending](/developer/extending/#add-a-locale) for how catalogs are
+structured and tested.
+
+## For translators
+
+- Copy `locales/en.ftl` to `locales/<your-locale>.ftl` and translate
+  values; keep message ids and `{ $placeholders }` intact.
+- Partial catalogs are fine and welcome — untranslated messages fall
+  back to English automatically.
+- Every catalog must parse without Fluent errors; the suite
+  (`node scripts/test.mjs`) checks parseability, core-surface coverage,
+  placeholder parity, and plural completeness for all shipped locales.
