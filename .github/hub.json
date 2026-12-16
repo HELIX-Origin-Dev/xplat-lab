@@ -1,7 +1,7 @@
 {
   "exclude": false,
   "display_name": "XPlat Lab",
-  "category": "Linux Test Environments",
+  "category": "Node Tools",
   "fallback_description": "Fetchable, checksum-verified Linux test environments from any command line — QEMU VMs by default, containers on request, with named Ubuntu/Debian instances and a two-pane TUI.",
   "featured": false,
   "docs_title": "XPlat Lab Docs",
@@ -10,6 +10,18 @@
   "icon_light": ".github/branding/logo/png/xplat-lab-256x256-light.png",
   "preview_image": ".github/branding/social/github-social-preview-1280x640-dark.png",
   "preview_image_light": ".github/branding/social/github-social-preview-1280x640-light.png",
-  "platforms": ["Windows", "macOS", "Linux"],
-  "topics": ["helix-origin", "qemu", "docker", "linux", "testing", "cli", "nodejs"]
+  "platforms": [
+    "Windows",
+    "macOS",
+    "Linux"
+  ],
+  "topics": [
+    "helix-origin",
+    "qemu",
+    "docker",
+    "linux",
+    "testing",
+    "cli",
+    "nodejs"
+  ]
 }
