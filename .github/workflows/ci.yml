@@ -3,7 +3,8 @@
 # the repo, the ref, and the profile. The unit suite runs on
 # windows-latest, ubuntu-latest and macos-latest. VM lifecycle checks
 # are host-only by design and never run here (no nested virtualization).
-name: ci
+name: CI
+run-name: "CI · ${{ github.event_name }} · ${{ github.ref_name }}"
 
 on:
   push:
