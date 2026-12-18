@@ -3,7 +3,7 @@
 # Consumed at build time by scripts/build-pages.mjs and at runtime by
 # assets/js/site-config.js (merged over assets/js/config.js defaults).
 
-title: "xplat-lab Documentation"
+title: "XPlat Lab Documentation"
 description: "User and developer documentation for xplat-lab — fetchable, checksum-verified Linux test environments that run from any command line: QEMU VMs by default, containers on request."
 logo: /assets/img/logo.svg
 color_scheme: dark
@@ -65,7 +65,7 @@ collections:
   docs:
     label: Documentation
     index_label: Docs
-    book_title: "xplat-lab Documentation"
+    book_title: "XPlat Lab Documentation"
     layout: docs
     source: _docs
     output: true
