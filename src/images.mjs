@@ -26,8 +26,29 @@ function log(msg) {
 export function hashFileForExpected(filePath, expectedHex) {
   const algo = expectedHex.length === 128 ? 'sha512' : 'sha256';
   const hash = createHash(algo);
-  hash.update(fs.readFileSync(filePath));
+  // Chunked read: cloud images are gigabytes — hashing must hold
+  // constant memory, never whole-file-in-RAM.
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(1024 * 1024);
+    let n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      hash.update(buf.subarray(0, n));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
   return hash.digest('hex');
+}
+
+/** In-progress download path: resumed across runs, renamed on verify. */
+export function partPathFor(target) {
+  return `${target}.part`;
+}
+
+/** curl arguments for a resumable download into `partPath`. */
+export function downloadArgs(url, partPath) {
+  return ['-fL', '--retry', '3', '-C', '-', '-o', partPath, url];
 }
 
 /** Find the expected hash for our file in a distro checksum listing. */
@@ -83,19 +104,23 @@ export function fetchImage(imageName) {
     fs.rmSync(target, { force: true });
   }
 
+  // Download to a `.part` sidecar and rename only after verification:
+  // an interrupted multi-GB fetch resumes (`curl -C -`) instead of
+  // restarting from zero, and a corrupt cache entry is never
+  // half-overwritten.
+  const part = partPathFor(target);
   log(t('img-downloading', { url: image.url }));
-  execFileSync('curl', ['-fL', '--retry', '3', '-o', target, image.url], {
-    stdio: 'inherit',
-  });
+  execFileSync('curl', downloadArgs(image.url, part), { stdio: 'inherit' });
 
   log(t('img-verifying', { file: image.file }));
-  const actual = hashFileForExpected(target, expected);
+  const actual = hashFileForExpected(part, expected);
   if (actual !== expected) {
-    fs.rmSync(target, { force: true });
+    fs.rmSync(part, { force: true });
     throw new Error(
       t('img-checksum-mismatch', { file: image.file, expected, actual })
     );
   }
+  fs.renameSync(part, target);
   log(t('img-verified', { name: imageName, hash: expected.slice(0, 12) }));
   return target;
 }
