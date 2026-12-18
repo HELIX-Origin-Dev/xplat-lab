@@ -49,13 +49,21 @@ export function row(segments, width, padStyle) {
   return out;
 }
 
+/** Row with the standard right padding column reserved: content is
+ * truncated to `width - 1` so at least one blank column always sits
+ * before the right border (left padding is carried by the segments'
+ * leading space). Total visible width stays exactly `width`. */
+export function rowPadded(segments, width, padStyle) {
+  return row(segments, Math.max(0, width - 1), padStyle) + ' ';
+}
+
 /** Fit plain text to exactly `width` visible columns (truncate + pad). */
 export function fit(text, width) {
   return row([{ t: text }], width);
 }
 
 const kvRow = (label, value, valueStyle, width) =>
-  row(
+  rowPadded(
     [
       { t: ' ' + label.padEnd(8) + ' : ', style: S.muted },
       { t: value, style: valueStyle ?? S.text },
@@ -88,9 +96,9 @@ export function renderFrame(state, width, height, t) {
   // ── pane headers ────────────────────────────────────────────────────────
   const headers =
     paint(S.accent2, G.v) +
-    row([{ t: ' ' + t('pane-actions'), style: S.accent + S.bold }], leftInner) +
+    rowPadded([{ t: ' ' + t('pane-actions'), style: S.accent + S.bold }], leftInner) +
     paint(S.accent2, G.v) +
-    row([{ t: ' ' + t('pane-details'), style: S.accent2 + S.bold }], rightInner) +
+    rowPadded([{ t: ' ' + t('pane-details'), style: S.accent2 + S.bold }], rightInner) +
     paint(S.accent2, G.v);
 
   // ── left pane: the action list ──────────────────────────────────────────
@@ -107,10 +115,10 @@ export function renderFrame(state, width, height, t) {
       { t: t(a.labelId), style: isCur ? null : S.text },
     ];
     const used = visible(segs.map((s) => s.t).join('')).length;
-    const descRoom = leftInner - used - 3;
+    const descRoom = leftInner - used - 4; // borders + left/right padding
     if (descRoom >= 8) segs.push({ t: ` ${G.dash} ${t(a.descId)}`, style: isCur ? null : S.muted });
     leftRows.push(
-      isCur ? paint(S.inverse + S.bold, row(segs, leftInner)) : row(segs, leftInner)
+      isCur ? paint(S.inverse + S.bold, rowPadded(segs, leftInner)) : rowPadded(segs, leftInner)
     );
   }
 
@@ -145,7 +153,7 @@ export function renderFrame(state, width, height, t) {
   const rightRows = [
     ...detailRows,
     ...Array.from({ length: Math.max(0, blank) }, () => row([], rightInner)),
-    ...view.map((l) => row([{ t: ' ' + l, style: S.muted }], rightInner)),
+    ...view.map((l) => rowPadded([{ t: ' ' + l, style: S.muted }], rightInner)),
   ].slice(0, bodyRows);
 
   const body = leftRows
@@ -170,7 +178,7 @@ export function renderFrame(state, width, height, t) {
     : ` ${t('hints-nav')}`;
   const hintRow =
     paint(S.accent2, G.v) +
-    row(
+    rowPadded(
       [{ t: state.flash ? ` ${state.flash}` : hints, style: state.flash ? S.warn : S.muted }],
       W - 2
     ) +

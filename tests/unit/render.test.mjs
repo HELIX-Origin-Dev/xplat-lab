@@ -83,6 +83,14 @@ describe('frame geometry', () => {
     assert.match(plain, /boot line two/);
   });
 
+  it('keeps a right padding column before the border on truncated rows', () => {
+    const st = appendOutput(fixture(), ['x'.repeat(200)]);
+    const plain = visible(renderFrame(st, 80, 24, t));
+    for (const line of plain.split('\n')) {
+      if (line.includes('xxx')) assert.ok(line.endsWith(' │'), `truncated row rides the right border: ${line}`);
+    }
+  });
+
   it('shows the prompt line when one is open', () => {
     const st = setPrompt(fixture(), { kind: 'run', labelId: 'prompt-run-label', value: 'uname -a' });
     const plain = visible(renderFrame(st, 80, 24, t));
