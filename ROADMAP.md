@@ -48,7 +48,7 @@ Foundation complete and extended:
   on Windows, Ubuntu and macOS.
 - **Docs** — portal site (`portal/` → xplat-lab.helix-origin.club) covering
   user and developer guides.
-- **Releases** — v0.2.0 published (notes-only tag releases).
+- **Releases** — v0.3.0 published (notes-only tag releases; no assets shipped).
 
 ## Next / candidates (none started)
 

@@ -152,16 +152,17 @@ Test suites and any cached images carry over; instance disks are untouched
 by updates. To reprovision an instance from scratch, `reset` it (discards
 its disk and state; the next `create` starts clean).
 
-## Docker instead of QEMU
+## Containers instead of QEMU
 
 ```
-node scripts/vm.mjs --backend docker create
+node scripts/vm.mjs --backend docker create   # or --backend podman
 node scripts/vm.mjs --backend docker start
 node scripts/vm.mjs --backend docker run uname -a
 ```
 
 Same verbs, same instance names; containers use the distro's own container
-images (`ubuntu:24.04`, `debian:trixie`) fetched by Docker on first use.
+images (`ubuntu:24.04`, `debian:trixie`, `fedora:44`) fetched by the engine
+first use.
 Read [Backends](/user/backends/) before choosing — the fidelity trade-offs
 matter for filesystem/kernel-sensitive tests.
 

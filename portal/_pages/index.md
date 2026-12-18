@@ -1,6 +1,6 @@
 ---
 title: "XPlat Lab Documentation"
-description: "User and developer documentation for XPlat Lab — fetchable, checksum-verified Linux test environments (QEMU by default, containers on request) with a two-pane TUI and Fluent localization."
+description: "User and developer documentation for XPlat Lab — fetchable, checksum-verified Linux test environments (QEMU by default; Docker and Podman containers on request) with a three-pane TUI and Fluent localization."
 permalink: /
 layout: docs
 book: docs
@@ -17,7 +17,7 @@ hero:
       url: https://github.com/HELIX-Origin-Dev/xplat-lab
 ---
 
-**XPlat Lab** gives you named, repeatable Ubuntu and Debian environments for
+**XPlat Lab** gives you named, repeatable Ubuntu, Debian, and Fedora environments for
 testing software where it will actually run — with the images downloaded on
 demand and checked against the distro's own published checksums.
 
@@ -52,26 +52,26 @@ flowchart LR
 - Reproducing *"works on my machine"* precisely and repeatably: the same
   named instance, the same image hash, every time.
 - Running your **test suites in Linux** from a Windows, macOS, or Linux host —
-  locally via QEMU, or in CI via the org test gate.
-- Keeping **two environments side by side** (Ubuntu + Debian) with one
+  locally via QEMU or a container backend (Docker/Podman), or in CI via the org test gate.
+- Keeping **multiple environments side by side** (Ubuntu, Debian, Fedora — amd64 and arm64 images) with one
   command surface: `fetch`, `create`, `start`, `run`, `ssh`, `stop`, `reset`.
 
 ## Backends at a glance
 
-| | QEMU (default) | Docker (optional) |
+| | QEMU (default) | Docker / Podman (optional) |
 | --- | --- | --- |
 | Fidelity | Ground truth: real VM, real kernel, block filesystem | Host kernel, overlayfs — faster, lighter |
 | Boot | ~30s, cloud-init provisioning | Seconds, one-shot provisioning |
 | RAM | 1.5 GB guest by default | `--memory` cap, usually far less |
 | Best for | Filesystem/kernel/packaging truth | Quick iteration, most suites |
 
-Both backends expose the **same verbs**; only the executor changes
-(`--backend docker`). See [Backends](/user/backends/) for the deep dive.
+All backends expose the **same verbs**; only the executor changes
+(`--backend docker|podman`). See [Backends](/user/backends/) for the deep dive.
 
 ## Quick taste
 
 ```
-node scripts/tui.mjs                   # or drive it from the two-pane TUI
+node scripts/tui.mjs                   # or drive it from the three-pane TUI
 node scripts/vm.mjs fetch              # download + verify the images
 node scripts/vm.mjs create             # prepare the ubuntu instance
 node scripts/vm.mjs start              # boot it
@@ -83,5 +83,5 @@ node scripts/vm.mjs stop               # shut it down
 ## Where to Start
 
 - **New users:** [Getting Started](/user/getting-started/) takes you from clone to a running environment, then the [CLI Reference](/user/cli-reference/) is the complete command surface.
-- **Daily workflows:** [The TUI](/user/tui/) for the two-pane control surface, [Images & Instances](/user/images-and-instances/) for catalog/state management, and [Troubleshooting](/user/troubleshooting/) when something misbehaves.
+- **Daily workflows:** [The TUI](/user/tui/) for the three-pane control surface, [Images & Instances](/user/images-and-instances/) for catalog/state management, and [Troubleshooting](/user/troubleshooting/) when something misbehaves.
 - **Contributors:** [Architecture](/developer/architecture/), [Extending](/developer/extending/), and [Testing & CI](/developer/testing-and-ci/).
