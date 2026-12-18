@@ -10,6 +10,7 @@
     "XPlat",
     "Lab"
   ],
+  "titleOneLine": true,
   "tagline": "Fetchable, checksum-verified Linux test environments",
   "socialLines": [
     "Command-line & TUI tooling that fetches,",
@@ -25,7 +26,7 @@
   "features": [
     {
       "title": "Images",
-      "sub": "Ubuntu & Debian, verified"
+      "sub": "Ubuntu, Debian & Fedora, verified"
     },
     {
       "title": "Instances",
@@ -33,7 +34,7 @@
     },
     {
       "title": "Backends",
-      "sub": "QEMU or Docker"
+      "sub": "QEMU, Docker & Podman"
     },
     {
       "title": "Checksums",
@@ -41,14 +42,14 @@
     },
     {
       "title": "TUI",
-      "sub": "Live two-pane control"
+      "sub": "Live three-pane control"
     },
     {
       "title": "Locales",
       "sub": "Fluent i18n, 8 catalogs"
     }
   ],
-  "strip": "Open Source  \u2022  Checksum-Verified  \u2022  QEMU & Docker  \u2022  Fluent Locales",
+  "strip": "Open Source  \u2022  Checksum-Verified  \u2022  QEMU · Docker · Podman  \u2022  Fluent Locales",
   "domain": "xplat-lab.helix-origin.club",
   "footer": "HELIX Origin   |   xplat-lab.helix-origin.club",
   "glyphBox": {

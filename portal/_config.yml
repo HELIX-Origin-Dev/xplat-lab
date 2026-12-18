@@ -4,7 +4,7 @@
 # assets/js/site-config.js (merged over assets/js/config.js defaults).
 
 title: "XPlat Lab Documentation"
-description: "User and developer documentation for xplat-lab — fetchable, checksum-verified Linux test environments that run from any command line: QEMU VMs by default, containers on request."
+description: "User and developer documentation for XPlat Lab — fetchable, checksum-verified Linux test environments that run from any command line: QEMU VMs by default, containers on request."
 logo: /assets/img/logo.svg
 color_scheme: dark
 
@@ -51,7 +51,7 @@ catalog:
   repos: {}
 
 header:
-  brand_label: "xplat-lab"
+  brand_label: "XPlat Lab"
 
 footer:
   content: HELIX Origin — xplat-lab.helix-origin.club
