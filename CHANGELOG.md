@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- **Podman backend:** the container backend is now one engine-parameterized factory (`--backend docker|podman`, TUI `B` cycles QEMU → Docker → Podman) with distro-portable provisioning (apt/dnf); the Docker backend keeps working unchanged through the same factory.
+- **Pristine QEMU snapshots:** the first clean stop captures a `pristine` snapshot of the overlay disk; `reset` rolls back to it instead of reprovisioning from scratch.
+- **Catalog expansion:** Fedora Cloud 44 (incl. Fedora's `SHA256 (file) = hash` CHECKSUM format) and arm64 variants of Ubuntu 24.04 / Debian 13, with `fedora`, `ubuntu-arm`, and `debian-arm` instances.
+- **Local instance sizing:** `xplat.local.json` `instances` overrides (RAM, CPUs, disk, ports, guest user) merge over tracked profiles at startup — identity keys stay tracked.
+- **Three-pane TUI (canonical org design):** separate title/hint bars and pane boxes with border titles, `XPL <version> — <instance>` title with the backend/state segment right-aligned, DETAILS & STATUS with full values and the selected action's description, a dedicated CONSOLE pane, 1-column outer margins, and cursor-following viewport paging for oversized action lists. Hand-written ASCII layout replaced by a rendered preview image in the docs.
+
+### Changed
+
+- **Platform-correct QEMU backend (`src/platform.mjs`):** per-OS accelerator resolution (WHPX/KVM/HVF, `tcg` fallback), arch-aware `qemu-system` binary resolution (x86_64/aarch64 hosts), and portable process liveness/kill/sleep — `stop()` no longer depends on Windows-only `tasklist`/`taskkill`/`ping` and no longer orphans VMs on POSIX hosts. `stop()` also recovers via the QEMU pidfile if state was lost.
+- **Image fetch:** downloads resume into a `.part` sidecar (`curl -C -`) and rename into place only after verification; checksum hashing streams in chunks (constant memory on multi-GB images instead of whole-file reads).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
@@ -41,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.xplat` defaults — nothing machine-specific in tracked files.
 - Dependency-free `node:test` unit suite and a portal documentation site.
 
-[Unreleased]: https://github.com/HELIX-Origin-Dev/xplat-lab/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/HELIX-Origin-Dev/xplat-lab/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/HELIX-Origin-Dev/xplat-lab/releases/tag/v0.3.0
 [0.2.0]: https://github.com/HELIX-Origin-Dev/xplat-lab/releases/tag/v0.2.0
 [0.1.0]: https://github.com/HELIX-Origin-Dev/xplat-lab/releases/tag/v0.1.0
