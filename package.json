@@ -1,6 +1,6 @@
 {
   "name": "xplat-lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fetchable, checksum-verified Linux test environments — QEMU VMs by default, containers on request.",
   "type": "module",
   "engines": {
