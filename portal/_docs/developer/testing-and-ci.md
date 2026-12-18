@@ -1,6 +1,6 @@
 ---
 title: "Testing & CI"
-description: "The verification gate: dual-platform local runs, the Linux VM leg, the 3-OS CI matrix, the host lifecycle smoke, and the no-nested-virtualization rule."
+description: "The verification gate: dual-platform local runs, the Linux VM leg, the Windows + Linux CI matrix, the host lifecycle smoke, and the no-nested-virtualization rule."
 slug: "developer/testing-and-ci"
 category: "Developer"
 weight: 9
@@ -15,10 +15,9 @@ called done. A Windows-only green run never closes work — real-Linux
 runs have caught bugs Windows structurally cannot see (a test silently
 skipping itself on Linux, plural grammar, path separators).
 
-macOS is covered by CI, not locally: nothing may virtualize macOS on
-non-Apple hardware (licensing), and the CI matrix's `macos-latest` leg is
-the genuine-macOS execution. Full gate: **Windows + Linux locally, all
-three in CI.**
+Hosted macOS runners are not consumed by the org test gate: the CI
+matrix runs on `windows-latest` and `ubuntu-latest` under the `node`
+profile. Full gate: **Windows + Linux locally, Windows + Linux in CI.**
 
 ## The unit suite
 
@@ -59,7 +58,7 @@ lifecycle is proven (it dogfoods the tool), but the canonical gate VM is
 whatever harness your organisation standardises on; the requirement is
 *real Linux*, not a specific harness.
 
-## CI (3-OS matrix)
+## CI (Windows + Linux matrix)
 
 `.github/workflows/ci.yml` is a thin trigger into the org test gate —
 the reusable `test-matrix` workflow in `HELIX-Origin-Dev/helix-test-lab`:
@@ -69,15 +68,15 @@ jobs:
   cross-platform:
     uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main
     with:
-      repository: HELIX-Origin-Dev/xplat-lab
+      repository: ${{ github.repository }}
       ref: ${{ github.sha }}
-      test_command: node scripts/test.mjs
+      profile: node
     secrets: inherit
 ```
 
 The reusable workflow checks out the target repo, installs with
-`npm ci`, and runs the gate command on `windows-latest`, `ubuntu-latest`
-and `macos-latest`. Two details that bit once already:
+`npm ci`, and runs the gate command on `windows-latest` and
+`ubuntu-latest`. Two details that bit once already:
 
 - Cross-repo reusable workflows need an explicit `@ref` (`@main`) or
   GitHub rejects the caller at startup.
