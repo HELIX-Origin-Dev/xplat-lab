@@ -51,14 +51,20 @@ export function downloadArgs(url, partPath) {
   return ['-fL', '--retry', '3', '-C', '-', '-o', partPath, url];
 }
 
-/** Find the expected hash for our file in a distro checksum listing. */
-function expectedHash(listing, imageName) {
+/**
+ * Find the expected hash for our file in a distro checksum listing.
+ * Two published formats exist in the catalog:
+ *   "<hash>  <name>" / "<hash> *<name>"        (Ubuntu, Debian)
+ *   "SHA256 (<name>) = <hash>"                  (Fedora CHECKSUM files)
+ */
+export function expectedHash(listing, imageName) {
   const entry = listing
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find((line) => imageName.checksumPattern.test(line));
   if (!entry) return null;
-  // Listings are "<hash>  <name>" or "<hash> *<name>".
+  const fedora = entry.match(/=\s*([0-9a-f]{64,128})\s*$/i);
+  if (fedora) return fedora[1].toLowerCase();
   const hash = entry.split(/\s+/)[0];
   return /^[0-9a-f]{64,128}$/i.test(hash) ? hash.toLowerCase() : null;
 }

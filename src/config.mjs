@@ -22,6 +22,15 @@ import { qemuExeName, qemuImgName } from './platform.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/** Package version (single source: package.json) for title bars/banners. */
+export const VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+})();
+
 function localOverrides() {
   const candidates = [
     process.env.XPLAT_CONFIG,
@@ -79,6 +88,30 @@ export const IMAGES = {
     file: 'debian-13-genericcloud-amd64.qcow2',
     distro: 'Debian 13 (trixie)',
   },
+  // arm64 variants — for arm64 hosts (the *-arm instances below); the
+  // container tags for these are the same multi-arch upstream images.
+  'ubuntu-24.04-arm64': {
+    url: 'https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-arm64.img',
+    checksumUrl: 'https://cloud-images.ubuntu.com/noble/current/SHA256SUMS',
+    checksumPattern: /\*?noble-server-cloudimg-arm64\.img$/,
+    file: 'noble-server-cloudimg-arm64.img',
+    distro: 'Ubuntu 24.04 LTS (arm64)',
+  },
+  'debian-13-arm64': {
+    url: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-arm64.qcow2',
+    checksumUrl: 'https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS',
+    checksumPattern: /debian-13-genericcloud-arm64\.qcow2$/,
+    file: 'debian-13-genericcloud-arm64.qcow2',
+    distro: 'Debian 13 (trixie, arm64)',
+  },
+  'fedora-44': {
+    url: 'https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2',
+    checksumUrl: 'https://download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/Fedora-Cloud-44-1.7-x86_64-CHECKSUM',
+    // No $ anchor: Fedora lines are "SHA256 (<file>) = <hash>".
+    checksumPattern: /Fedora-Cloud-Base-Generic-44-1\.7\.x86_64\.qcow2/,
+    file: 'Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2',
+    distro: 'Fedora Cloud 44',
+  },
 };
 
 /**
@@ -86,7 +119,7 @@ export const IMAGES = {
  * Ports are offset per instance so several can exist without edits (run one
  * at a time on small hosts).
  */
-export const INSTANCES = {
+const BASE_INSTANCES = {
   ubuntu: {
     name: 'xplat-ubuntu',
     image: 'ubuntu-24.04',
@@ -109,7 +142,69 @@ export const INSTANCES = {
     user: 'dev',
     instanceId: 'iid-xplat-debian-001',
   },
+  fedora: {
+    name: 'xplat-fedora',
+    image: 'fedora-44',
+    ramMb: 1536,
+    cpus: 2,
+    diskVirtualSize: '20G',
+    sshPort: 2224,
+    seedPort: 18890,
+    user: 'dev',
+    instanceId: 'iid-xplat-fedora-001',
+  },
+  // arm64 instances require an arm64 host (the QEMU binary resolves
+  // from the host arch); on x86_64 hosts they exist for reference only.
+  'ubuntu-arm': {
+    name: 'xplat-ubuntu-arm',
+    image: 'ubuntu-24.04-arm64',
+    ramMb: 1536,
+    cpus: 2,
+    diskVirtualSize: '20G',
+    sshPort: 2225,
+    seedPort: 18891,
+    user: 'dev',
+    instanceId: 'iid-xplat-ubuntu-arm-001',
+  },
+  'debian-arm': {
+    name: 'xplat-debian-arm',
+    image: 'debian-13-arm64',
+    ramMb: 1536,
+    cpus: 2,
+    diskVirtualSize: '20G',
+    sshPort: 2226,
+    seedPort: 18892,
+    user: 'dev',
+    instanceId: 'iid-xplat-debian-arm-001',
+  },
 };
+
+export const INSTANCES = mergeInstanceOverrides(BASE_INSTANCES, overrides.instances);
+
+/**
+ * Instance sizing overrides from `xplat.local.json` (`instances` key) —
+ * per-machine RAM/CPU/disk/ports without editing tracked source.
+ * Only the sizing keys below merge; identity keys (name, image,
+ * instanceId) stay tracked so a local file can never silently fork an
+ * instance's identity. Unknown instances and keys are ignored.
+ * Precedence: local overrides > tracked defaults (roots above already
+ * resolved env > local file > defaults).
+ */
+const SIZING_KEYS = ['ramMb', 'cpus', 'diskVirtualSize', 'sshPort', 'seedPort', 'user'];
+
+export function mergeInstanceOverrides(instances, overrides) {
+  if (!overrides || typeof overrides !== 'object') return instances;
+  const merged = { ...instances };
+  for (const [key, patch] of Object.entries(overrides)) {
+    if (!merged[key] || !patch || typeof patch !== 'object') continue;
+    const next = { ...merged[key] };
+    for (const k of SIZING_KEYS) {
+      if (patch[k] !== undefined) next[k] = patch[k];
+    }
+    merged[key] = next;
+  }
+  return merged;
+}
 
 export const DEFAULT_INSTANCE = 'ubuntu';
 export const DEFAULT_BACKEND = 'qemu';

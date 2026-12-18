@@ -32,6 +32,25 @@ import { remoteCommand } from '../util.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Pristine-snapshot tag: captured at the first clean stop after a
+ * boot, restored by reset() instead of reprovisioning from scratch. */
+export const SNAPSHOT_NAME = 'pristine';
+
+/**
+ * Parse `qemu-img snapshot -l` output into snapshot tag names.
+ * Rows are "<id> <tag> <vm-size> <date> ..." — the tag is column 2.
+ */
+export function parseSnapshotList(text) {
+  const names = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length >= 2 && /^\d+$/.test(cols[0]) && cols[1] !== 'TAG') {
+      names.push(cols[1]);
+    }
+  }
+  return names;
+}
+
 function isPortOpen(port) {
   return new Promise((resolve) => {
     const socket = net.connect({ port, host: '127.0.0.1' });
@@ -77,6 +96,27 @@ export function buildQemuBackend(instance, entryScript, dir, instanceKey) {
       return JSON.parse(fs.readFileSync(P.state, 'utf8'));
     } catch {
       return null;
+    }
+  };
+
+  const snapshotList = () => {
+    try {
+      const out = execFileSync(QEMU_IMG, ['snapshot', '-l', P.disk], { encoding: 'utf8' });
+      return parseSnapshotList(out);
+    } catch {
+      return [];
+    }
+  };
+
+  const hasSnapshot = () => snapshotList().includes(SNAPSHOT_NAME);
+
+  /** Capture the pristine snapshot on a quiescent (powered-off) disk. */
+  const captureSnapshot = () => {
+    try {
+      execFileSync(QEMU_IMG, ['snapshot', '-c', SNAPSHOT_NAME, P.disk], { stdio: 'ignore' });
+      log(t('qemu-snapshot-created'));
+    } catch {
+      /* snapshot is best-effort — reset falls back to a fresh disk */
     }
   };
 
@@ -351,12 +391,28 @@ runcmd:
       for (const pid of [state.qemuPid, state.servePid]) {
         killTree(pid);
       }
+      // First clean stop on a powered-off disk: capture the pristine
+      // snapshot so reset() can roll back instead of reprovisioning.
+      // (A VM stopped mid-first-boot snapshots a half-provisioned disk;
+      // delete it with `qemu-img snapshot -d pristine` to recapture.)
+      if (fs.existsSync(P.disk) && !pidAlive(state.qemuPid) && !hasSnapshot()) {
+        captureSnapshot();
+      }
       fs.rmSync(P.state, { force: true });
       log(t('qemu-stopped'));
     },
 
     reset() {
       this.stop();
+      if (hasSnapshot()) {
+        try {
+          execFileSync(QEMU_IMG, ['snapshot', '-a', SNAPSHOT_NAME, P.disk], { stdio: 'ignore' });
+          log(t('qemu-snapshot-restored'));
+          return;
+        } catch {
+          /* fall through to a fresh disk */
+        }
+      }
       fs.rmSync(P.disk, { force: true });
       log(t('qemu-reset'));
     },

@@ -25,10 +25,13 @@ import { remoteCommand } from '../util.mjs';
 
 const CONTAINER_IMAGES = {
   'ubuntu-24.04': 'ubuntu:24.04',
+  'ubuntu-24.04-arm64': 'ubuntu:24.04',
   'debian-13': 'debian:trixie',
+  'debian-13-arm64': 'debian:trixie',
+  'fedora-44': 'fedora:44',
 };
 
-export function buildDockerBackend(instance, dir) {
+export function buildContainerBackend(instance, dir, engine = 'docker') {
   const container = instance.name;
   const image = CONTAINER_IMAGES[instance.image];
   const label = instance.name;
@@ -40,11 +43,11 @@ export function buildDockerBackend(instance, dir) {
   };
 
   const docker = (args, opts = {}) =>
-    spawnSync('docker', args, { stdio: 'inherit', timeout: 600_000, ...opts });
+    spawnSync(engine, args, { stdio: 'inherit', timeout: 600_000, ...opts });
 
   const running = () => {
     const res = spawnSync(
-      'docker',
+      engine,
       ['inspect', '-f', '{{.State.Running}}', container],
       { encoding: 'utf8' }
     );
@@ -52,7 +55,7 @@ export function buildDockerBackend(instance, dir) {
   };
 
   return {
-    kind: 'docker',
+    kind: engine,
     dir,
     sshPort: null, // commands run via docker exec — no SSH involved
 
@@ -60,7 +63,7 @@ export function buildDockerBackend(instance, dir) {
       if (!image) die(t('docker-no-image', { image: instance.image }));
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-      const exists = spawnSync('docker', ['inspect', container], { stdio: 'ignore' }).status === 0;
+      const exists = spawnSync(engine, ['inspect', container], { stdio: 'ignore' }).status === 0;
       if (exists) {
         log(t('docker-exists', { container }));
         return;
@@ -75,7 +78,7 @@ export function buildDockerBackend(instance, dir) {
         image,
         'sleep', 'infinity',
       ]);
-      if (res.status !== 0) die(t('docker-create-failed'));
+      if (res.status !== 0) die(t('docker-create-failed', { engine }));
       log(t('generic-created'));
     },
 
@@ -84,7 +87,7 @@ export function buildDockerBackend(instance, dir) {
       if (running()) {
         log(t('docker-already-running', { container }));
       } else if (docker(['start', container]).status !== 0) {
-        die(t('docker-start-failed'));
+        die(t('docker-start-failed', { engine }));
       } else {
         log(t('docker-started', { container, ram: instance.ramMb, cpus: instance.cpus }));
       }
@@ -92,7 +95,7 @@ export function buildDockerBackend(instance, dir) {
       log(t('docker-provisioning'));
       docker([
         'exec', container, 'bash', '-lc',
-        'command -v node >/dev/null 2>&1 || (apt-get update -qq && apt-get install -y -qq nodejs npm)',
+        'command -v node >/dev/null 2>&1 || { command -v apt-get >/dev/null 2>&1 && apt-get update -qq && apt-get install -y -qq nodejs npm; } || { command -v dnf >/dev/null 2>&1 && dnf install -y -q nodejs npm; }',
       ]);
     },
 
@@ -106,7 +109,7 @@ export function buildDockerBackend(instance, dir) {
         }
         await new Promise((r) => setTimeout(r, 2000));
       }
-      die(t('docker-never-ready', { container }));
+      die(t('docker-never-ready', { container, engine }));
     },
 
     async status() {
@@ -154,4 +157,7 @@ export function buildDockerBackend(instance, dir) {
     },
   };
 }
-
+/** Back-compat wrapper: the Docker backend is the container factory at engine=docker. */
+export function buildDockerBackend(instance, dir) {
+  return buildContainerBackend(instance, dir, 'docker');
+}

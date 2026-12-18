@@ -116,10 +116,11 @@ export function startTui(vmScript) {
       // No state file — not started.
     }
 
-    if (st.backend === 'docker') {
+    if (st.backend !== 'qemu') {
+      // Container backends (docker/podman): liveness via engine inspect.
       st = setStatus(st, { image: cached ? 'cached' : 'missing', ssh: 'unknown', pid: null, state: 'unknown' });
       scheduleDraw();
-      const res = spawn('docker', ['inspect', '-f', '{{.State.Running}}', inst.name], {
+      const res = spawn(st.backend, ['inspect', '-f', '{{.State.Running}}', inst.name], {
         stdio: ['ignore', 'pipe', 'ignore'],
       });
       let buf = '';

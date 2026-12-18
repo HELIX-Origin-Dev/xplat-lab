@@ -8,13 +8,13 @@
  */
 import { DEFAULT_BACKEND, INSTANCES, DEFAULT_INSTANCE, instanceDir } from '../config.mjs';
 import { buildQemuBackend } from './qemu.mjs';
-import { buildDockerBackend } from './docker.mjs';
+import { buildDockerBackend, buildContainerBackend } from './docker.mjs';
 
-export const BACKEND_NAMES = ['qemu', 'docker'];
+export const BACKEND_NAMES = ['qemu', 'docker', 'podman'];
 
 /**
  * @param {string} instanceName key into INSTANCES ("ubuntu", "debian", …)
- * @param {string} backendName "qemu" | "docker"
+ * @param {string} backendName "qemu" | "docker" | "podman"
  * @param {string} entryScript path of scripts/vm.mjs (for detached children)
  */
 export function createBackend(instanceName, backendName, entryScript) {
@@ -32,6 +32,8 @@ export function createBackend(instanceName, backendName, entryScript) {
       return buildQemuBackend(instance, entryScript, dir, instanceName ?? DEFAULT_INSTANCE);
     case 'docker':
       return buildDockerBackend(instance, dir);
+    case 'podman':
+      return buildContainerBackend(instance, dir, 'podman');
     default:
       throw new Error(`unknown backend "${name}" — known: ${BACKEND_NAMES.join(', ')}`);
   }

@@ -56,13 +56,32 @@ export function moveCursor(state, delta) {
   return { ...state, cursor: wrap(state.cursor + delta, ACTIONS.length) };
 }
 
+/**
+ * Action-list paging: when more actions exist than fit the viewport,
+ * the list splits into pages of `pageSize` rows. The visible page is
+ * always the one containing the cursor, so plain arrow navigation
+ * pages through oversized lists on its own.
+ */
+export function pageCount(pageSize) {
+  if (!pageSize || pageSize < 1) return 1;
+  return Math.max(1, Math.ceil(ACTIONS.length / pageSize));
+}
+
+export function pageOf(cursor, pageSize) {
+  if (!pageSize || pageSize < 1) return 0;
+  return Math.min(Math.floor(cursor / pageSize), pageCount(pageSize) - 1);
+}
+
 export function switchInstance(state, delta) {
   const idx = state.instances.indexOf(state.instance);
   return { ...state, instance: state.instances[wrap(idx + delta, state.instances.length)] };
 }
 
+const BACKEND_CYCLE = ['qemu', 'docker', 'podman'];
+
 export function toggleBackend(state) {
-  return { ...state, backend: state.backend === 'qemu' ? 'docker' : 'qemu' };
+  const i = BACKEND_CYCLE.indexOf(state.backend);
+  return { ...state, backend: BACKEND_CYCLE[(i + 1) % BACKEND_CYCLE.length] };
 }
 
 /** Scroll the output pane: positive = up into history. */
