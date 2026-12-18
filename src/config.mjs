@@ -18,6 +18,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { qemuExeName, qemuImgName } from './platform.mjs';
+
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function localOverrides() {
@@ -45,11 +47,17 @@ export const ROOTS = {
   qemuDir: process.env.XPLAT_QEMU_DIR ?? overrides.qemuDir ?? null, // null = find on PATH
 };
 
-/** The qemu executables: explicit override, or expected on PATH. */
+/**
+ * The qemu executables: explicit override directory, or expected on
+ * PATH. Names resolve per host platform/arch (see platform.mjs) — an
+ * arm64 host runs `qemu-system-aarch64`, never the x86_64 binary.
+ */
 export const QEMU_EXE = ROOTS.qemuDir
-  ? path.join(ROOTS.qemuDir, 'qemu-system-x86_64.exe')
-  : 'qemu-system-x86_64';
-export const QEMU_IMG = ROOTS.qemuDir ? path.join(ROOTS.qemuDir, 'qemu-img.exe') : 'qemu-img';
+  ? path.join(ROOTS.qemuDir, qemuExeName())
+  : qemuExeName();
+export const QEMU_IMG = ROOTS.qemuDir
+  ? path.join(ROOTS.qemuDir, qemuImgName())
+  : qemuImgName();
 
 /**
  * The image catalog — what `fetch` downloads and where its **published**

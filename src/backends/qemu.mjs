@@ -27,6 +27,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 
 import { NODE_MAJOR, QEMU_EXE, QEMU_IMG, imageFile } from '../config.mjs';
 import { t } from '../i18n/index.mjs';
+import { accelFor, killTree, pidAlive, sleepSyncMs } from '../platform.mjs';
 import { remoteCommand } from '../util.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -211,7 +212,7 @@ runcmd:
       const args = [
         '-name', instance.name,
         '-machine', 'q35,kernel-irqchip=off',
-        '-accel', 'whpx', // fallback 'tcg' if the hypervisor refuses
+        '-accel', accelFor(), // whpx (Windows) / kvm (Linux) / hvf (macOS); tcg elsewhere
         '-cpu', 'max', // fallback 'qemu64' on CPUID faults
         '-smp', String(instance.cpus),
         '-m', String(instance.ramMb),
@@ -236,16 +237,12 @@ runcmd:
       qemu.unref();
 
       await sleep(2000); // fast-fail window
-      try {
-        process.kill(qemu.pid, 0);
-      } catch {
-        spawnSync('taskkill', ['/PID', String(serve.pid), '/T', '/F'], { stdio: 'ignore' });
+      if (!pidAlive(qemu.pid)) {
+        killTree(serve.pid);
         die(t('qemu-exited-at-startup', { log: P.bootLog }));
       }
-      try {
-        process.kill(serve.pid, 0);
-      } catch {
-        spawnSync('taskkill', ['/PID', String(qemu.pid), '/T', '/F'], { stdio: 'ignore' });
+      if (!pidAlive(serve.pid)) {
+        killTree(qemu.pid);
         die(t('qemu-serve-died', { log: P.serveLog }));
       }
 
@@ -270,9 +267,7 @@ runcmd:
         // a dead process behind a wall of SSH banner noise.
         const st = readState();
         if (st?.servePid) {
-          let serveAlive = true;
-          try { process.kill(st.servePid, 0); } catch { serveAlive = false; }
-          if (!serveAlive) {
+          if (!pidAlive(st.servePid)) {
             process.stdout.write('\n');
             let tail = '';
             try {
@@ -329,7 +324,19 @@ runcmd:
     stop() {
       const state = readState();
       if (!state) {
-        log(t('qemu-not-running'));
+        // State lost but QEMU wrote a pidfile — don't orphan the VM.
+        let pid = null;
+        try {
+          pid = Number(fs.readFileSync(P.pidFile, 'utf8').trim()) || null;
+        } catch {
+          /* no pidfile either */
+        }
+        if (pid && pidAlive(pid)) {
+          log(t('qemu-stopping'));
+          killTree(pid);
+        } else {
+          log(t('qemu-not-running'));
+        }
         return;
       }
       log(t('qemu-stopping'));
@@ -337,16 +344,12 @@ runcmd:
 
       const deadline = Date.now() + 30000;
       while (Date.now() < deadline) {
-        const alive = spawnSync('tasklist', ['/FI', `PID eq ${state.qemuPid}`, '/NH'], {
-          encoding: 'utf8',
-        });
-        if (!String(alive.stdout ?? '').includes(String(state.qemuPid))) break;
-        spawnSync('ping', ['-n', '2', '127.0.0.1'], { stdio: 'ignore' });
+        if (!pidAlive(state.qemuPid)) break;
+        sleepSyncMs(2000);
       }
 
       for (const pid of [state.qemuPid, state.servePid]) {
-        if (!pid) continue;
-        spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+        killTree(pid);
       }
       fs.rmSync(P.state, { force: true });
       log(t('qemu-stopped'));
