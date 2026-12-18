@@ -30,7 +30,7 @@ Rules the suite enforces (and `fetch` relies on):
   catalog file's (tested for uniqueness).
 - The listing hash length picks the algorithm (64 hex → SHA-256,
   128 → SHA-512) — match whatever the distro publishes; don't force one.
-- For the Docker backend, also add the container-image mapping in
+- For the container backends, also add the container-image mapping in
   `src/backends/docker.mjs` (`CONTAINER_IMAGES`), or Docker `create`
   will (correctly) refuse the instance.
 

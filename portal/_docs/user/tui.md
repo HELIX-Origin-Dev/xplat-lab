@@ -1,6 +1,6 @@
 ---
 title: "The TUI"
-description: "The two-pane interactive control surface — layout, every keybinding, prompts, status probing, and terminal requirements."
+description: "The three-pane interactive control surface — layout, every keybinding, prompts, status probing, and terminal requirements."
 slug: "user/tui"
 category: "User"
 weight: 2
@@ -11,39 +11,32 @@ node scripts/tui.mjs
 ```
 
 The TUI is a **live control surface**, not a menu wrapper around the CLI:
-actions on the left, live status and streaming output on the right, with
-the CLI remaining the single execution path underneath (every action
-spawns `scripts/vm.mjs` as a child and streams its output into the pane —
-so the TUI can never drift from CLI behaviour).
+actions on the left, DETAILS & STATUS on the right, and streaming output
+in the CONSOLE pane below, with the CLI remaining the single execution
+path underneath (every action spawns `scripts/vm.mjs` as a child and
+streams its output into the console — so the TUI can never drift from
+CLI behaviour).
 
 The interface is localized through the same Fluent catalogs as the CLI
 (see [Localization](/user/localization/)).
 
 ## Layout
 
-```
-┌─ actions ─────────────┐┌─ xplat-ubuntu · qemu ──────────────────────┐
-│ ▸ 1 Fetch             ┊│ state: stopped      ssh: unreachable      │
-│   2 Create            ┊│ image: cached       pid: —                │
-│   3 Start             ┊│ ────────────────────────────────────────── │
-│   4 Wait              ┊│ [xplat] ubuntu-24.04: verified (sha256 …) │
-│   5 Status            ┊│ [xplat-ubuntu] created.                   │
-│   6 Stop              ┊│                                           │
-│   7 Reset             ┊│                                           │
-│   8 Run command…      ┊│                                           │
-│   9 Shell             ┊│                                           │
-├───────────────────────┤│                                           │
-│ ready                 ┊│                                           │
-└───────────────────────┘└───────────────────────────────────────────┘
-```
+![XPlat Lab TUI — three-pane layout: title bar, ACTIONS and DETAILS & STATUS panes, CONSOLE pane, hint bar](/assets/img/tui-preview.png)
 
-- **Left pane:** the nine actions, numbered `1`–`9`. The cursor row is
-  inverted; the footer line shows transient messages (busy, cancel
-  needed, spawn failures).
-- **Right pane:** instance/backend header, a live status block
-  (state, SSH reachability, image cache state, PID), then the output
-  stream — child process stdout+stderr, live, capped at the newest 500
-  lines.
+- **Title bar:** abbreviation + version + current view (instance ·
+  backend · state), so the frame always says which environment you are
+  driving.
+- **Left pane (ACTIONS):** the nine actions only, numbered `1`–`9`; the
+  cursor row is inverted. When the list exceeds the viewport it splits
+  into pages (marked `1/3` in the header) and follows the cursor as you
+  arrow through it.
+- **Right pane (DETAILS & STATUS):** full current values — instance,
+  backend, state, SSH reachability, image cache state, output line
+  count — plus the selected action's description.
+- **CONSOLE pane:** the child process stdout+stderr stream, live,
+  capped at the newest 500 lines; the hint bar below shows transient
+  messages (busy, cancel needed, spawn failures).
 - The terminal uses the alternate screen with the cursor hidden; on exit
   both are restored.
 
@@ -56,7 +49,7 @@ The interface is localized through the same Fluent catalogs as the CLI
 | `Enter` | Fire the cursor's action |
 | `Tab` or `→` | Next instance |
 | `←` | Previous instance |
-| `B` | Toggle backend (QEMU ↔ Docker) |
+| `B` | Cycle backend (QEMU → Docker → Podman) |
 | `R` | Refresh status probe now |
 | `PgUp` / `PgDn` | Scroll output history (10 lines) |
 | `Home` / `End` | Jump cursor to first / last action |

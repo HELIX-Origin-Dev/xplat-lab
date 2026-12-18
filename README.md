@@ -14,9 +14,11 @@
 </p>
 
 **Fetchable, checksum-verified Linux test environments that run from any
-command line** — QEMU virtual machines by default, containers on request.
+command line** — QEMU virtual machines by default, containers (Docker or
+Podman) on request.
 
-xplat-lab gives you named, repeatable Ubuntu and Debian environments for
+xplat-lab gives you named, repeatable Ubuntu, Debian, and Fedora
+environments for
 testing software where it will actually run. Images are downloaded on demand
 and checked against the distro's own published checksums; the tool itself is
 a small set of dependency-light Node.js scripts.
@@ -25,21 +27,23 @@ a small set of dependency-light Node.js scripts.
   at first use; instance state lives outside the source tree.
 - **QEMU by default** — a real VM with a real kernel and a real block
   filesystem: ground truth for filename semantics, packaging and kernel
-  behaviour. **Docker on request** — the same commands, far lighter, for
+  behaviour. **Docker or Podman on request** — the same commands, far lighter, for
   quick iteration.
-- **Named instances** — `ubuntu`, `debian`, and more: each instance is
+- **Named instances** — `ubuntu`, `debian`, `fedora`, and arm64 variants:
+  each instance is
   independent, so a two-VM setup is just two names.
 - **One command surface.** `fetch`, `create`, `start`, `run`, `ssh`, `stop`,
   `reset` — the same verbs whatever the backend.
-- **A two-pane TUI** — `node scripts/tui.mjs` opens a live control surface:
-  actions on the left, live status and streaming output on the right.
+- **A three-pane TUI** — `node scripts/tui.mjs` opens a live control surface:
+  actions left, DETAILS & STATUS right, streaming CONSOLE below.
 - **Speaks your language** — the interface follows your system locale
   (English, German, French, Spanish, Brazilian Portuguese, Japanese,
   Simplified Chinese, Russian), with per-message fallback to English.
 
 ## Quick start
 
-Requirements: Node.js 20+, one backend (QEMU or Docker), OpenSSH and curl —
+Requirements: Node.js 20+, one backend (QEMU, Docker, or Podman), OpenSSH
+and curl; on Linux/macOS hosts the same commands work with KVM/HVF —
 see [the docs](https://xplat-lab.helix-origin.club/) for details.
 
 ```

@@ -16,7 +16,7 @@ Flags come **before** the verb (they are consumed first):
 | Flag | Values | Default | Meaning |
 | --- | --- | --- | --- |
 | `--instance <name>` | `ubuntu`, `debian`, … (catalog keys in `src/config.mjs`) | `ubuntu` | Which named instance to act on |
-| `--backend <name>` | `qemu`, `docker` | `qemu` | Which executor runs the command |
+| `--backend <name>` | `qemu`, `docker`, `podman` | `qemu` | Which executor runs the command |
 
 ```
 node scripts/vm.mjs --instance debian --backend qemu start
@@ -63,7 +63,7 @@ Prepare an instance (idempotent):
   overlay disk (`disk.qcow2`, backed by the pristine cached image) if
   absent. Fails fast with the exact missing path if QEMU, `qemu-img`, or
   the base image is missing — run `fetch` first for the image.
-- **Docker:** creates the named container (`sleep infinity` keeps it alive
+- **Docker/Podman:** creates the named container (`sleep infinity` keeps it alive
   for `docker exec`) with the instance's memory/CPU limits if absent;
   Docker pulls the distro image on first use.
 

@@ -1,44 +1,46 @@
 ---
 title: "Backends"
-description: "QEMU vs Docker — fidelity trade-offs, how each executor actually works, the shared command contract, and remote-command quoting."
+description: "QEMU vs Docker vs Podman — fidelity trade-offs, how each executor actually works, the shared command contract, and remote-command quoting."
 slug: "user/backends"
 category: "User"
 weight: 5
 ---
 
-Every verb works the same on both backends; only the executor changes
-(`--backend qemu|docker`, default `qemu`). Choosing is about **fidelity
-versus convenience**, and the honest summary is:
+Every verb works the same on all backends; only the executor changes
+(`--backend qemu|docker|podman`, default `qemu`). Choosing is about
+**fidelity versus convenience**, and the honest summary is:
 
-| | QEMU (default) | Docker (optional) |
+| | QEMU (default) | Docker / Podman (optional) |
 | --- | --- | --- |
 | Kernel | Guest's own kernel (image's) | **Host kernel**, shared |
 | Filesystem | Real block device (virtio, qcow2 over ext4) | overlayfs |
-| Boot | Cloud-init provisioning, ~30 s to SSH | Seconds; one-shot `docker exec` provisioning |
+| Boot | Cloud-init provisioning, ~30 s to SSH | Seconds; one-shot exec provisioning |
 | RAM | Full guest (1.5 GB default) | `--memory` cap; typically far less resident |
 | Systemd | Real PID 1, normal service behaviour | Not PID 1 unless specially run |
 | Networking | Slirp NAT, loopback hostfwd for SSH | Container network namespace |
 | Best for | Filename semantics, kernel behaviour, packaging truth | Quick iteration, most test suites |
 
 For anything where kernel or filesystem behaviour *is* the thing under
-test, QEMU is ground truth. Docker is the fast lane for everything else.
+test, QEMU is ground truth. The container backends are the fast lane
+for everything else; Podman (rootless by default) is the daemonless
+alternative to Docker on Linux hosts.
 
 ## The shared contract
 
-Both executors implement exactly: `create`, `start`, `wait`, `status`,
+All executors implement exactly: `create`, `start`, `wait`, `status`,
 `stop`, `reset`, `run`, `ssh` (plus QEMU's internal `serve`). The CLI and
 TUI never know which executor is behind a verb — that is the point of the
 registry in `src/backends/index.mjs`, and it is also what makes adding a
 third backend a bounded job (see [Extending](/developer/extending/)).
 
-| Verb | QEMU | Docker |
+| Verb | QEMU | Docker / Podman |
 | --- | --- | --- |
 | `create` | Keys + seed files + sparse overlay disk | Container (`sleep infinity`) with memory/CPU limits |
 | `start` | Boot VM; detached seed server feeds cloud-init | `docker start`, then install Node if absent |
 | `wait` | Authenticated SSH probe (captured output; quiet progress) | `docker exec` probe |
 | `status` | State file + TCP reachability | `docker inspect` running state |
 | `stop` | SSH `poweroff`, escalate to kill after grace | `docker stop` |
-| `reset` | Delete overlay disk | Remove container |
+| `reset` | Roll back to the pristine snapshot (or delete overlay) | Remove container |
 | `run` | SSH + remote shell | `docker exec` + `bash -lc` |
 | `ssh` | Interactive SSH as `dev` | Interactive `bash -l` via exec (no SSH daemon exists in container mode) |
 
@@ -47,10 +49,13 @@ third backend a bounded job (see [Extending](/developer/extending/)).
 The backend boots a headless VM (`-display none`) with these choices,
 each hard-won:
 
-- **Machine/CPU:** `q35,kernel-irqchip=off`, `-cpu max`, WHPX on Windows
-  (HVF/KVM elsewhere by QEMU default). The `max` CPU and irqchip settings
-  exist because some hosts fault otherwise; if your host refuses, the
-  fallbacks are `-accel tcg` (slow emulation) and `-cpu qemu64`.
+- **Machine/CPU:** `q35,kernel-irqchip=off`, `-cpu max`, and the host's
+  native accelerator resolved per platform (WHPX on Windows, KVM on
+  Linux, HVF on macOS, `tcg` emulation elsewhere) against an
+  arch-resolved `qemu-system-<arch>` binary. The `max` CPU and irqchip
+  settings exist because some hosts fault otherwise; if your host
+  refuses, the fallbacks are `-accel tcg` (slow emulation) and
+  `-cpu qemu64`.
 - **Storage:** virtio disk from the per-instance qcow2 overlay, backed by
   the pristine cached image — resets are instant, first boot provisions
   the copy.
@@ -80,18 +85,21 @@ Per-instance SSH keys live in the instance directory; `known_hosts` is
 per-instance too, so reinstalls never trip host-key warnings and keys
 never bleed between instances.
 
-## Docker in detail
+## Container backends in detail (Docker & Podman)
 
-Containers use the distros' own images (`ubuntu:24.04`, `debian:trixie`),
-pulled by Docker on first use — like cloud images, nothing is stored in
-the repository.
+One engine-parameterized backend drives both `docker` and `podman`
+(Podman on Linux hosts is the common daemonless, rootless choice).
+Containers use the distros' own images (`ubuntu:24.04`,
+`debian:trixie`, `fedora:44`), pulled by the engine on first use —
+like cloud images, nothing is stored in the repository.
 
 - `create` runs `docker create` with `--memory <instance RAM>` and
   `--cpus <instance vCPUs>`, command `sleep infinity` so the container
   stays alive for `docker exec`.
-- `start` provisions Node.js with a one-shot `docker exec` (apt installs
-  the distro Node package line; QEMU guests get the NodeSource line
-  matching your host major — container images track their distro's Node).
+- `start` provisions Node.js with a one-shot exec (apt on
+  Debian-family images, dnf on Fedora; QEMU guests get the NodeSource
+  line matching your host major — container images track their
+  distro's Node).
 - `run` wraps your command in `bash -lc` inside the container;
   `--cwd` maps to `docker exec -w`.
 - `ssh` is `docker exec -it … bash -l`. There is no SSH server, no
@@ -124,8 +132,8 @@ node scripts/vm.mjs run bash -lc "make test 2>&1 | tail -20"
 ## Switching backends
 
 `--backend` is per-invocation; instance *names* are shared, execution
-state is not (a QEMU overlay disk and a Docker container with the same
+state is not (a QEMU overlay disk and a container with the same
 instance name are independent artifacts — `stop`/`reset` only affect the
-selected backend's). The TUI's `B` key toggles the backend flag for the
-session. Typical pattern: iterate on Docker, verify on QEMU before
-calling something done.
+selected backend's). The TUI's `B` key cycles QEMU → Docker → Podman
+for the session. Typical pattern: iterate on a container backend,
+verify on QEMU before calling something done.

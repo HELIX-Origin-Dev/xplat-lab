@@ -8,13 +8,16 @@ weight: 4
 
 ## The image catalog
 
-Two cloud images ship in the catalog (`src/config.mjs`). Nothing is stored
+Six cloud images ship in the catalog (`src/config.mjs`). Nothing is stored
 in the repository; `fetch` downloads on demand into your cache directory.
 
 | Catalog name | Distro | Image file | Checksum source |
 | --- | --- | --- | --- |
 | `ubuntu-24.04` | Ubuntu 24.04 LTS (noble) | `noble-server-cloudimg-amd64.img` from `cloud-images.ubuntu.com/noble/current/` | `SHA256SUMS` in the same directory |
 | `debian-13` | Debian 13 (trixie) | `debian-13-genericcloud-amd64.qcow2` from `cloud.debian.org/images/cloud/trixie/latest/` | `SHA512SUMS` in the same directory |
+| `ubuntu-24.04-arm64` | Ubuntu 24.04 LTS (arm64) | `noble-server-cloudimg-arm64.img` from `cloud-images.ubuntu.com/noble/current/` | `SHA256SUMS` in the same directory |
+| `debian-13-arm64` | Debian 13 (trixie, arm64) | `debian-13-genericcloud-arm64.qcow2` from `cloud.debian.org/images/cloud/trixie/latest/` | `SHA512SUMS` in the same directory |
+| `fedora-44` | Fedora Cloud 44 | `Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2` from `download.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images/` | `Fedora-Cloud-44-1.7-x86_64-CHECKSUM` (`SHA256 (file) = hash` format, also parsed) |
 
 Each catalog entry declares its download URL, checksum URL, and a pattern
 that uniquely targets its own line in the listing — the pattern is
@@ -30,13 +33,16 @@ CI rather than silently verifying the wrong file.
 3. If the cached file exists, hash it:
    - **match** → done (`verified (sha256 …)`);
    - **mismatch** → delete it and re-download (repair).
-4. Download via `curl -fL --retry 3`, then hash the result.
+4. Download via `curl -fL --retry 3 -C -` into a `.part` sidecar (an
+   interrupted fetch resumes instead of restarting), hash the result,
+   and rename it into place only on a verified match.
 5. **Mismatch after download → delete and abort.** An unverifiable image
    is never booted.
 
 The hash algorithm follows the listing: 64 hex characters → SHA-256,
-128 → SHA-512. (Ubuntu lists SHA-256, Debian lists SHA-512; both are
-handled.) The initial download is ~600 MB per image; re-verification of a
+128 → SHA-512. (Ubuntu and Fedora list SHA-256, Debian lists SHA-512;
+all are handled, including Fedora's `SHA256 (file) = hash` format.
+Hashing streams in chunks — multi-GB images never load whole into RAM.) The initial download is ~600 MB per image; re-verification of a
 cached image is just the listing fetch plus a local hash.
 
 `images` reports cache state without any network access:
@@ -55,7 +61,7 @@ cached image is just the listing fetch plus a local hash.
   debian-13-genericcloud-amd64.qcow2
 ```
 
-The cache is shared by all instances and both backends' `create` (QEMU
+The cache is shared by all instances and every backend's `create` (QEMU
 overlays are backed by these pristine files; Docker uses its own image
 store). Deleting a cached image is safe — the next `fetch` re-downloads
 and re-verifies it. `cacheDir` resolves as described in
@@ -70,6 +76,15 @@ directory, SSH keypair, ports, and disk:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ubuntu` (default) | `ubuntu-24.04` | 1536 MB | 2 | 20 GB sparse | 2222 | 18888 | `dev` |
 | `debian` | `debian-13` | 1536 MB | 2 | 20 GB sparse | 2223 | 18889 | `dev` |
+| `fedora` | `fedora-44` | 1536 MB | 2 | 20 GB sparse | 2224 | 18890 | `dev` |
+| `ubuntu-arm` | `ubuntu-24.04-arm64` | 1536 MB | 2 | 20 GB sparse | 2225 | 18891 | `dev` |
+| `debian-arm` | `debian-13-arm64` | 1536 MB | 2 | 20 GB sparse | 2226 | 18892 | `dev` |
+
+The arm64 instances require an arm64 host (the QEMU binary resolves
+from the host architecture). Per-machine sizing (RAM, CPUs, disk,
+ports, guest user) can be overridden without editing tracked source
+via the `instances` key in `xplat.local.json` — identity keys (name,
+image, instanceId) always stay tracked.
 
 Ports are loopback-only (`127.0.0.1`) and offset per instance so several
 instances can exist without edits — though on small hosts you still run

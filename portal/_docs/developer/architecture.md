@@ -37,7 +37,7 @@ flowchart TD
 | `src/util.mjs` | Pure helpers: POSIX remote quoting, flag extraction | nothing (pure) |
 | `src/backends/index.mjs` | Registry: instance key → profile, backend selection, instance dirs | errors on unknown instance/backend |
 | `src/backends/qemu.mjs` | QEMU lifecycle + seed HTTP server; state file; boot log via file chardev | `child_process`, `net`, `http`, `fs` |
-| `src/backends/docker.mjs` | Docker lifecycle via `docker` CLI; exec-based run/ssh | `child_process`, `fs` |
+| `src/backends/docker.mjs` | Container backends (Docker/Podman, one engine-parameterized factory); exec-based run/ssh | `child_process`, `fs` |
 | `src/cli.mjs` | Argument parsing (`--instance`/`--backend` consumed first), verb dispatch, localized help | delegates everything |
 | `src/tui/state.mjs` | Pure state transitions: cursor, prompts, output ring buffer (cap 500), status merge | nothing (pure) |
 | `src/tui/render.mjs` | Pure frame rendering to exact terminal geometry | nothing (pure) |

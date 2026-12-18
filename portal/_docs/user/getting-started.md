@@ -47,7 +47,7 @@ points are plain scripts:
 | Entry point | Purpose |
 | --- | --- |
 | `node scripts/vm.mjs` | The CLI (`fetch`, `create`, `start`, …) |
-| `node scripts/tui.mjs` | The two-pane interactive TUI |
+| `node scripts/tui.mjs` | The three-pane interactive TUI |
 | `node scripts/test.mjs` | The unit test suite |
 
 ## Configuration
@@ -135,10 +135,10 @@ for instance profiles, ports, and state layout.
 node scripts/tui.mjs
 ```
 
-A two-pane live control surface: numbered actions on the left (keys
-`1`–`9` fire them directly), live status and streaming output on the
-right. `Tab`/`←`/`→` switch instance, `B` toggles QEMU/Docker, `R`
-refreshes status, `q` or `Esc` quits. The full guide — prompts,
+A three-pane live control surface: numbered actions on the left (keys
+`1`–`9` fire them directly), DETAILS & STATUS on the right, and the
+streaming CONSOLE below. `Tab`/`←`/`→` switch instance, `B` cycles
+QEMU → Docker → Podman, `R` refreshes status, `q` or `Esc` quits. The full guide — prompts,
 scrollback, resize behaviour — is [The TUI](/user/tui/).
 
 ## Updating
