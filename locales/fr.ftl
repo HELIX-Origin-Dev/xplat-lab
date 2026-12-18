@@ -4,6 +4,7 @@
 # ── TUI : panneaux et titre ──────────────────────────────────────────────
 pane-actions = ACTIONS
 pane-details = DÉTAILS & ÉTAT
+pane-console = CONSOLE
 title-brand = xplat-lab
 
 # ── TUI : actions (panneau gauche) ────────────────────────────────────────
@@ -69,7 +70,7 @@ cli-help-commands =     node scripts/vm.mjs fetch [image…]          téléchar
     node scripts/vm.mjs ssh
 cli-help-flags =     --instance <nom>   { $instances }
     --backend  <nom>   { $backends }
-cli-backends-list = qemu (par défaut, référence) | docker (optionnel)
+cli-backends-list = qemu (par défaut, référence) | docker (optionnel) | podman (optional)
 
 # ── CLI : erreur ─────────────────────────────────────────────────────────
 cli-error = [xplat] ERREUR : { $error }

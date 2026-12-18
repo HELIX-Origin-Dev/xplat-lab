@@ -4,6 +4,7 @@
 # ── TUI：面板与标题 ───────────────────────────────────────────────────────
 pane-actions = 操作
 pane-details = 详情与状态
+pane-console = 控制台
 title-brand = xplat-lab
 
 # ── TUI：操作（左面板） ───────────────────────────────────────────────────
@@ -66,7 +67,7 @@ cli-help-commands =     node scripts/vm.mjs fetch [image…]          下载并�
     node scripts/vm.mjs ssh
 cli-help-flags =     --instance <名称>   { $instances }
     --backend  <名称>   { $backends }
-cli-backends-list = qemu（默认、基准） | docker（可选）
+cli-backends-list = qemu（默认、基准） | docker（可选） | podman (optional)
 
 # ── CLI：错误 ─────────────────────────────────────────────────────────────
 cli-error = [xplat] 错误：{ $error }

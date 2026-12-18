@@ -1,10 +1,10 @@
 /**
  * TUI theme — xplat-lab's terminal identity.
  *
- * Related to the org's other terminal tools, but its own thing: one unified
- * rounded frame (not nested boxes), sky-cyan for the actions side, indigo
- * for the details side. Basic 16-color SGR — readable in every terminal,
- * from Windows Terminal to the Linux console.
+ * The org three-pane box design (title bar, pane boxes, console pane,
+ * hint bar) drawn with this stack's ANSI framework: sky-cyan for the
+ * actions side, indigo for the details side. Basic 16-color SGR —
+ * readable in every terminal, from Windows Terminal to the Linux console.
  */
 
 /** Box-drawing glyphs (rounded corners, single strokes). */

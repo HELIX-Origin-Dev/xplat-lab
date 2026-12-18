@@ -1,21 +1,39 @@
 /**
  * Frame composition — pure: (state, width, height) → one ANSI frame string.
  *
- * One unified rounded frame around both panes (not the nested-box look):
+ * The org three-pane TUI design (canonical geometry in the PowerShell
+ * Frame modules), adapted to this stack's rendering framework
+ * (alternate-screen coalesced repaint — see app.mjs; the DESIGN is
+ * identical, only the way it is drawn differs):
  *
- *   ╭─ xplat-lab ── ubuntu · qemu · stopped ─────────────────╮
- *   │ ACTIONS            │ DETAILS & STATUS                  │
- *   │ ❯ [1] Fetch images │ Instance : ubuntu                 │
- *   │   …                │ …                                 │
- *   ├────────────────────┴───────────────────────────────────┤
- *   │ [Up/Dn] Move  [Enter] Run  [Tab] Instance  [Q]uit      │
- *   ╰────────────────────────────────────────────────────────╯
+ *   ╭─ XPL 0.2.0 — ubuntu ───────── qemu · stopped ─╮   title bar (3 rows)
+ *   ╭─ ACTIONS ───╮ ╭─ DETAILS & STATUS ─╮               upper panes
+ *   │ ❯ [1] Fetch │ │ Instance : ubuntu  │               (38% list + 1 gap)
+ *   ╰─────────────╯ ╰────────────────────╯
+ *                                                          (1 blank row)
+ *   ╭─ CONSOLE ─────────────────────────────────────╮      console pane
+ *   │ …streamed output…                             │
+ *   ╰───────────────────────────────────────────────╯
+ *   ╭───────────────────────────────────────────────╮   hint bar (3 rows)
+ *   │ [Up/Dn] Move …                                │
+ *   ╰───────────────────────────────────────────────╯
+ *   (last row blank — writing the final cell scrolls)
+ *
+ * 1-column outer margin; every pane is its own rounded box with the
+ * title overlaid on the top border; interior text inset 1 on both
+ * sides. Title bar = abbreviation + version + current view, with the
+ * backend/state segment right-aligned (the PS privilege slot).
+ * List panes show actions only — descriptions and full values live in
+ * DETAILS. Vertical split mirrors the PS layout (console ≈ H/4 clamped
+ * 5–12, upper panes take the rest; below the PS 60×18 floor the boxes
+ * degrade gracefully instead of refusing to draw).
  *
  * Everything is measured in visible columns (ANSI stripped), so tests can
  * assert the frame is exactly `width` columns wide at any size.
  */
 import { G, S, paint } from './theme.mjs';
-import { ACTIONS } from './state.mjs';
+import { VERSION } from '../config.mjs';
+import { ACTIONS, pageCount, pageOf } from './state.mjs';
 
 const ANSI = /\x1b\[[0-9;]*m/g;
 
@@ -62,14 +80,96 @@ export function fit(text, width) {
   return row([{ t: text }], width);
 }
 
-const kvRow = (label, value, valueStyle, width) =>
+/** " Label   : value" interior row for a pane of the given interior width. */
+const kvRow = (label, value, valueStyle, innerW) =>
   rowPadded(
     [
       { t: ' ' + label.padEnd(8) + ' : ', style: S.muted },
       { t: value, style: valueStyle ?? S.text },
     ],
-    width
+    innerW
   );
+
+/** Greedy word wrap to a column width (details-pane descriptions). */
+function wrapText(text, width) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (cur && cur.length + 1 + w.length > width) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = cur ? `${cur} ${w}` : w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+/** Box top border with the title overlaid at column 2 (PS Write-FrameBoxTop).
+ * All glyphs are single-width, so plain composition + one paint is exact;
+ * an overlong title truncates the border run, never the corner. */
+function boxTop(title, width, style) {
+  if (!title) {
+    // Untitled bars (title/hint) are plain borders — no overlay gap.
+    return paint(style, G.tl + G.h.repeat(Math.max(0, width - 2)) + G.tr);
+  }
+  let plain = G.tl + G.h + ` ${title} ` + G.h.repeat(Math.max(0, width)) + G.tr;
+  if (plain.length > width) plain = plain.slice(0, Math.max(0, width - 1)) + G.tr;
+  return paint(style, plain);
+}
+
+/** Box bottom border. */
+const boxBottom = (width, style) =>
+  paint(style, G.bl + G.h.repeat(Math.max(0, width - 2)) + G.br);
+
+/**
+ * A complete pane box from PRE-RENDERED interior rows (each exactly
+ * `width - 2` visible columns, already inset): titled top border,
+ * bordered interior, bottom border.
+ */
+function paneBox(title, interiorRows, width, style) {
+  return [
+    boxTop(title, width, style),
+    ...interiorRows.map((r) => paint(style, G.v) + r + paint(style, G.v)),
+    boxBottom(width, style),
+  ];
+}
+
+/** Framed text-bar row (title/bottom bars): left text + right-aligned tail, inset 1. */
+function barRow(left, right, width, style, textStyle) {
+  const inner = Math.max(1, width - 2);
+  const rightStr = right ? right + ' ' : ' ';
+  const leftW = Math.max(1, inner - rightStr.length);
+  const leftStr = row([{ t: ' ' + left, style: textStyle }], leftW, textStyle);
+  return paint(style, G.v) + leftStr + paint(textStyle, rightStr) + paint(style, G.v);
+}
+
+function clamp(n, lo, hi) {
+  return Math.min(Math.max(lo, n), Math.max(lo, hi));
+}
+
+/**
+ * Vertical split (PS Get-PaneLayout): rows 0–2 title bar, upper panes,
+ * 1 blank row, console pane, 3-row hint bar, last row blank.
+ * At/above the PS 60×18 floor this is the canonical formula; below it
+ * the boxes shrink gracefully instead of refusing to draw.
+ */
+function paneLayout(H) {
+  if (H >= 18) {
+    let consoleH = clamp(Math.floor(H / 4), 5, 12);
+    let upperH = H - 8 - consoleH;
+    if (upperH < 6) {
+      upperH = 6;
+      consoleH = Math.max(4, H - 14);
+    }
+    return { upperH, consoleH };
+  }
+  const budget = Math.max(2, H - 8);
+  const consoleH = Math.max(2, Math.floor(budget / 3));
+  return { upperH: Math.max(0, budget - consoleH), consoleH };
+}
 
 /**
  * @param {object} state see state.mjs initialState()
@@ -80,117 +180,123 @@ const kvRow = (label, value, valueStyle, width) =>
 export function renderFrame(state, width, height, t) {
   const W = Math.max(40, Math.trunc(width) || 0);
   const H = Math.max(10, Math.trunc(height) || 0);
-  const leftInner = clamp(Math.floor((W - 3) * 0.44), 20, W - 3 - 16);
-  const rightInner = W - 3 - leftInner;
-  const bodyRows = H - 5; // top + pane headers + separator + hints + bottom
+  const contentW = Math.max(10, W - 2);
+  const listW = Math.max(28, Math.floor(contentW * 0.38));
+  const detailW = Math.max(10, contentW - listW - 1);
+  const { upperH, consoleH } = paneLayout(H);
+  const upperInner = Math.max(0, upperH - 2);
+  const consoleInner = Math.max(0, consoleH - 2);
+  const listInnerW = Math.max(1, listW - 2);
+  const detailInnerW = Math.max(1, detailW - 2);
+  const consoleInnerW = Math.max(1, contentW - 2);
 
-  // ── top border with the title ───────────────────────────────────────────
-  const stateLabel = state.busy
-    ? t('status-working')
-    : stateWord(t, state.status.state);
-  const titleText = ` ${G.h} ${t('title-brand')} ${G.h}${G.h} ${state.instance} · ${state.backend} · ${stateLabel} `;
-  const titlePad = G.h.repeat(Math.max(0, W - 2 - visible(titleText).length));
-  const top =
-    paint(S.accent + S.bold, G.tl + titleText) + paint(S.accent, titlePad + G.tr);
+  // ── title bar: abbreviation + version + view · backend/state ─────────────
+  const stateLabel = state.busy ? t('status-working') : stateWord(t, state.status.state);
+  const titleBar = [
+    boxTop('', contentW, S.accent),
+    barRow(`XPL ${VERSION} — ${state.instance}`, `${state.backend} · ${stateLabel}`, contentW, S.accent, S.accent),
+    boxBottom(contentW, S.accent),
+  ];
 
-  // ── pane headers ────────────────────────────────────────────────────────
-  const headers =
-    paint(S.accent2, G.v) +
-    rowPadded([{ t: ' ' + t('pane-actions'), style: S.accent + S.bold }], leftInner) +
-    paint(S.accent2, G.v) +
-    rowPadded([{ t: ' ' + t('pane-details'), style: S.accent2 + S.bold }], rightInner) +
-    paint(S.accent2, G.v);
-
-  // ── left pane: the action list ──────────────────────────────────────────
-  const leftRows = [];
-  for (let i = 0; i < bodyRows; i += 1) {
-    const a = ACTIONS[i];
+  // ── left pane: actions only, paged by viewport rows ──────────────────────
+  const pages = pageCount(upperInner);
+  const page = pageOf(state.cursor, upperInner);
+  const actionsTitle =
+    pages > 1 ? `${t('pane-actions')} ${page + 1}/${pages}` : t('pane-actions');
+  const leftInterior = [];
+  for (let i = 0; i < upperInner; i += 1) {
+    const idx = page * upperInner + i;
+    const a = ACTIONS[idx];
     if (!a) {
-      leftRows.push(row([], leftInner));
+      leftInterior.push(row([], listInnerW));
       continue;
     }
-    const isCur = i === state.cursor;
-    const segs = [
-      { t: ` ${isCur ? G.ptr : ' '} [${a.key}] `, style: isCur ? null : S.accent },
-      { t: t(a.labelId), style: isCur ? null : S.text },
-    ];
-    const used = visible(segs.map((s) => s.t).join('')).length;
-    const descRoom = leftInner - used - 4; // borders + left/right padding
-    if (descRoom >= 8) segs.push({ t: ` ${G.dash} ${t(a.descId)}`, style: isCur ? null : S.muted });
-    leftRows.push(
-      isCur ? paint(S.inverse + S.bold, rowPadded(segs, leftInner)) : rowPadded(segs, leftInner)
+    const isCur = idx === state.cursor;
+    const segs = isCur
+      ? [{ t: ` ${G.ptr} [${a.key}] ${t(a.labelId)}` }]
+      : [
+          { t: `   [${a.key}] `, style: S.accent },
+          { t: t(a.labelId), style: S.text },
+        ];
+    leftInterior.push(
+      isCur
+        ? paint(S.inverse + S.bold, rowPadded(segs, listInnerW))
+        : rowPadded(segs, listInnerW)
     );
   }
+  const leftBox = paneBox(actionsTitle, leftInterior, listW, S.accent);
 
-  // ── right pane: live details + output tail ──────────────────────────────
+  // ── right pane: DETAILS & STATUS (full values + selected action) ─────────
   const st = state.status;
   const detailRows = [
-    kvRow(t('kv-instance'), state.instance, S.text, rightInner),
-    kvRow(t('kv-backend'), state.backend, state.backend === 'qemu' ? S.accent2 : S.warn, rightInner),
+    kvRow(t('kv-instance'), state.instance, S.text, detailInnerW),
+    kvRow(t('kv-backend'), state.backend, state.backend === 'qemu' ? S.accent2 : S.warn, detailInnerW),
     kvRow(
       t('kv-state'),
       stateWord(t, st.state),
       st.state === 'running' ? S.ok : st.state === 'stopped' ? S.muted : S.warn,
-      rightInner
+      detailInnerW
     ),
     kvRow(
       t('kv-ssh'),
       sshWord(t, st.ssh),
       st.ssh === 'reachable' ? S.ok : st.ssh === 'unreachable' ? S.err : S.muted,
-      rightInner
+      detailInnerW
     ),
-    kvRow(t('kv-image'), imageWord(t, st.image), st.image === 'cached' ? S.ok : S.warn, rightInner),
-    kvRow(t('kv-output'), t('output-lines', { count: state.output.lines.length }), S.muted, rightInner),
-    row([{ t: ' ' + G.dash.repeat(Math.max(0, rightInner - 2)), style: S.dim }], rightInner),
+    kvRow(t('kv-image'), imageWord(t, st.image), st.image === 'cached' ? S.ok : S.warn, detailInnerW),
+    kvRow(t('kv-output'), t('output-lines', { count: state.output.lines.length }), S.muted, detailInnerW),
   ];
+  if (upperInner > detailRows.length) {
+    const cur = ACTIONS[state.cursor];
+    detailRows.push(row([{ t: ' ' + G.dash.repeat(Math.max(0, detailInnerW - 2)), style: S.dim }], detailInnerW));
+    if (cur) {
+      for (const line of wrapText(t(cur.descId), Math.max(1, detailInnerW - 2))) {
+        detailRows.push(rowPadded([{ t: ' ' + line, style: S.muted }], detailInnerW));
+      }
+    }
+  }
+  const detailInterior = [];
+  for (let i = 0; i < upperInner; i += 1) {
+    detailInterior.push(detailRows[i] ?? row([], detailInnerW));
+  }
+  const rightBox = paneBox(t('pane-details'), detailInterior, detailW, S.muted);
 
-  const tailRows = Math.max(0, bodyRows - detailRows.length);
+  // ── console pane (tail mode, scroll-aware) ───────────────────────────────
   const lines = state.output.lines;
   const end = Math.max(0, lines.length - state.output.scroll);
-  const start = Math.max(0, end - tailRows);
+  const start = Math.max(0, end - consoleInner);
   const view = lines.slice(start, end);
-  const blank = tailRows - view.length;
-  const rightRows = [
-    ...detailRows,
-    ...Array.from({ length: Math.max(0, blank) }, () => row([], rightInner)),
-    ...view.map((l) => rowPadded([{ t: ' ' + l, style: S.muted }], rightInner)),
-  ].slice(0, bodyRows);
+  const consoleTexts = view.length > 0 ? view : [t('console-empty')];
+  const consoleInterior = [];
+  for (let i = 0; i < consoleInner; i += 1) {
+    const text = consoleTexts[consoleTexts.length - consoleInner + i] ?? '';
+    consoleInterior.push(
+      text ? rowPadded([{ t: ' ' + text, style: S.muted }], consoleInnerW) : row([], consoleInnerW)
+    );
+  }
+  const consoleBox = paneBox(t('pane-console'), consoleInterior, contentW, S.muted);
 
-  const body = leftRows
-    .map(
-      (lr, i) =>
-        paint(S.accent2, G.v) +
-        lr +
-        paint(S.accent2, G.v) +
-        (rightRows[i] ?? row([], rightInner)) +
-        paint(S.accent2, G.v)
-    )
-    .join('\n');
-
-  // ── separator + hints + bottom ──────────────────────────────────────────
-  const separator =
-    paint(S.accent2, G.lt + G.h.repeat(leftInner)) +
-    paint(S.accent2, G.tt) +
-    paint(S.accent2, G.h.repeat(rightInner) + G.rt);
-
+  // ── hint bar ─────────────────────────────────────────────────────────────
   const hints = state.prompt
-    ? ` ${t(state.prompt.labelId)} › ${state.prompt.value}${G.ptr}  ${t('prompt-hint')}`
-    : ` ${t('hints-nav')}`;
-  const hintRow =
-    paint(S.accent2, G.v) +
-    rowPadded(
-      [{ t: state.flash ? ` ${state.flash}` : hints, style: state.flash ? S.warn : S.muted }],
-      W - 2
-    ) +
-    paint(S.accent2, G.v);
+    ? `${t(state.prompt.labelId)} › ${state.prompt.value}${G.ptr}  ${t('prompt-hint')}`
+    : t('hints-nav');
+  const bottomBar = [
+    boxTop('', contentW, S.accent),
+    barRow(state.flash || hints, '', contentW, S.accent, state.flash ? S.warn : S.muted),
+    boxBottom(contentW, S.accent),
+  ];
 
-  const bottom = paint(S.accent2, G.bl + G.h.repeat(W - 2) + G.br);
-
-  return [top, headers, body, separator, hintRow, bottom].join('\n');
-}
-
-function clamp(n, lo, hi) {
-  return Math.min(Math.max(lo, n), Math.max(lo, hi));
+  // ── assemble with 1-column outer margin; blank separator + last row ──────
+  const framed = (s) => ' ' + s + ' ';
+  const out = titleBar.map(framed);
+  for (let i = 0; i < upperH; i += 1) {
+    out.push(framed(leftBox[i] + ' ' + rightBox[i]));
+  }
+  out.push(' '.repeat(W));
+  for (const line of consoleBox) out.push(framed(line));
+  for (const line of bottomBar) out.push(framed(line));
+  out.push(' '.repeat(W));
+  return out.join('\n');
 }
 
 // ── localized status vocabulary ──────────────────────────────────────────

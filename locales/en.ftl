@@ -4,6 +4,8 @@
 # ── TUI: panes and title ─────────────────────────────────────────────────
 pane-actions = ACTIONS
 pane-details = DETAILS & STATUS
+pane-console = CONSOLE
+console-empty = (no output yet — run an action)
 title-brand = xplat-lab
 
 # ── TUI: actions (left pane) ─────────────────────────────────────────────
@@ -69,7 +71,7 @@ cli-help-commands =     node scripts/vm.mjs fetch [image…]          download +
     node scripts/vm.mjs ssh
 cli-help-flags =     --instance <name>   { $instances }
     --backend  <name>   { $backends }
-cli-backends-list = qemu (default, ground truth) | docker (optional)
+cli-backends-list = qemu (default, ground truth) | docker (optional) | podman (optional)
 
 # ── Generic words ────────────────────────────────────────────────────────
 generic-created = created.
@@ -114,6 +116,8 @@ qemu-ssh-unreachable = SSH: not reachable (booting, or dead — see boot.log)
 qemu-stopping = requesting guest shutdown…
 qemu-not-running = not running
 qemu-stopped = stopped.
+qemu-snapshot-created = pristine snapshot saved (reset will roll back to it).
+qemu-snapshot-restored = rolled back to the pristine snapshot.
 qemu-reset = disk overlay deleted — next boot reprovisions from the pristine image.
 qemu-cwd-requires = --cwd requires a guest directory
 qemu-usage-run = usage: run [--cwd <dir>] <linux command…>
@@ -122,13 +126,13 @@ qemu-usage-run = usage: run [--cwd <dir>] <linux command…>
 docker-no-image = no container image mapped for { $image }
 docker-exists = container already exists: { $container }
 docker-creating = creating container { $container } from { $image }…
-docker-create-failed = docker create failed
+docker-create-failed = { $engine } create failed
 docker-already-running = container already running: { $container }
-docker-start-failed = docker start failed
+docker-start-failed = { $engine } start failed
 docker-started = started { $container } ({ $ram } MB cap, { $cpus } CPUs)
 docker-provisioning = provisioning (node + npm if missing)…
 docker-ready = container is ready.
-docker-never-ready = container never became ready — see: docker logs { $container }
+docker-never-ready = container never became ready — see: { $engine } logs { $container }
 docker-status = container: { $container } ({ $state })
 docker-not-running = not running
 docker-stopped = stopped.

@@ -4,6 +4,7 @@
 # ── TUI: ペインとタイトル ────────────────────────────────────────────────
 pane-actions = 操作
 pane-details = 詳細と状態
+pane-console = コンソール
 title-brand = xplat-lab
 
 # ── TUI: 操作（左ペイン） ─────────────────────────────────────────────────
@@ -66,7 +67,7 @@ cli-help-commands =     node scripts/vm.mjs fetch [image…]          イメー�
     node scripts/vm.mjs ssh
 cli-help-flags =     --instance <名前>   { $instances }
     --backend  <名前>   { $backends }
-cli-backends-list = qemu（既定・基準） | docker（任意）
+cli-backends-list = qemu（既定・基準） | docker（任意） | podman (optional)
 
 # ── CLI: エラー ──────────────────────────────────────────────────────────
 cli-error = [xplat] エラー: { $error }
