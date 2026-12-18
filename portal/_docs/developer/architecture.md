@@ -114,5 +114,5 @@ download → post-download hash → abort-and-delete on mismatch. See
 
 - [Extending](/developer/extending/) — adding images, instances,
   backends, locales, TUI actions.
-- [Testing](/developer/testing/) — the dual-platform gate and how to run
+- [Testing & CI](/developer/testing-and-ci/) — the dual-platform gate and how to run
   the Linux leg.

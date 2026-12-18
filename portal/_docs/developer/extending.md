@@ -140,4 +140,4 @@ Locale tags are BCP 47 (`pt-BR`, `zh-Hans`); filenames are the tag +
   on Windows — normalize after installs.
 - **Tests travel with changes**: pure-core logic gets unit tests in
   `tests/unit/`; lifecycle-affecting changes get the host smoke
-  ([Testing](/developer/testing/)).
+  ([Testing & CI](/developer/testing-and-ci/)).

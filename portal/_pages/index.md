@@ -42,6 +42,7 @@ flowchart LR
 > published listing before first use, and a mismatch aborts instead of
 > booting something unverifiable.
 
+![XPlat Lab TUI — three-pane layout](/assets/img/tui-preview.png)
 ## What it is for
 
 - Testing software against **real Linux filesystem and kernel behaviour** —
@@ -83,4 +84,4 @@ node scripts/vm.mjs stop               # shut it down
 
 - **New users:** [Getting Started](/user/getting-started/) takes you from clone to a running environment, then the [CLI Reference](/user/cli-reference/) is the complete command surface.
 - **Daily workflows:** [The TUI](/user/tui/) for the two-pane control surface, [Images & Instances](/user/images-and-instances/) for catalog/state management, and [Troubleshooting](/user/troubleshooting/) when something misbehaves.
-- **Contributors:** [Architecture](/developer/architecture/), [Extending](/developer/extending/), and [Testing](/developer/testing/).
+- **Contributors:** [Architecture](/developer/architecture/), [Extending](/developer/extending/), and [Testing & CI](/developer/testing-and-ci/).

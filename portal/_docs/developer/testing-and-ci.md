@@ -1,7 +1,7 @@
 ---
-title: "Testing"
+title: "Testing & CI"
 description: "The verification gate: dual-platform local runs, the Linux VM leg, the 3-OS CI matrix, the host lifecycle smoke, and the no-nested-virtualization rule."
-slug: "developer/testing"
+slug: "developer/testing-and-ci"
 category: "Developer"
 weight: 9
 ---

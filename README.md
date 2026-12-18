@@ -40,6 +40,7 @@ a small set of dependency-light Node.js scripts.
   (English, German, French, Spanish, Brazilian Portuguese, Japanese,
   Simplified Chinese, Russian), with per-message fallback to English.
 
+![XPlat Lab TUI — three-pane layout](portal/assets/img/tui-preview.png)
 ## Quick start
 
 Requirements: Node.js 20+, one backend (QEMU, Docker, or Podman), OpenSSH
