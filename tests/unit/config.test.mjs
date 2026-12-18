@@ -2,7 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-import { IMAGES, INSTANCES, NODE_MAJOR, imageFile, instanceDir } from '../../src/config.mjs';
+import {
+  IMAGES,
+  INSTANCES,
+  NODE_MAJOR,
+  imageFile,
+  instanceDir,
+  mergeInstanceOverrides,
+} from '../../src/config.mjs';
 
 describe('image catalog', () => {
   it('names a checksum source for every image', () => {
@@ -61,5 +68,35 @@ describe('instance profiles', () => {
 
   it('guest Node mirrors the host major', () => {
     assert.equal(NODE_MAJOR, process.versions.node.split('.')[0]);
+  });
+});
+
+describe('mergeInstanceOverrides', () => {
+  const base = { ubuntu: { name: 'x', image: 'i', ramMb: 1536, cpus: 2, sshPort: 2222 } };
+
+  it('merges sizing keys and keeps identity keys tracked', () => {
+    const out = mergeInstanceOverrides(base, {
+      ubuntu: { ramMb: 4096, cpus: 4, name: 'forged', image: 'other', instanceId: 'forged' },
+    });
+    assert.equal(out.ubuntu.ramMb, 4096);
+    assert.equal(out.ubuntu.cpus, 4);
+    assert.equal(out.ubuntu.name, 'x');
+    assert.equal(out.ubuntu.image, 'i');
+    assert.equal(out.ubuntu.instanceId, undefined);
+    assert.equal(base.ubuntu.ramMb, 1536, 'input is not mutated');
+  });
+
+  it('ignores unknown instances, unknown keys, and junk shapes', () => {
+    const out = mergeInstanceOverrides(base, {
+      nosuch: { ramMb: 1 },
+      ubuntu: { bogus: 1, ramMb: null },
+    });
+    assert.equal(out.nosuch, undefined);
+    assert.equal(out.ubuntu.bogus, undefined);
+  });
+
+  it('passes instances through untouched without overrides', () => {
+    assert.equal(mergeInstanceOverrides(base, undefined), base);
+    assert.equal(mergeInstanceOverrides(base, null), base);
   });
 });

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { fit, renderFrame, row, visible } from '../../src/tui/render.mjs';
-import { initialState, appendOutput, setPrompt } from '../../src/tui/state.mjs';
+import { initialState, appendOutput, setCursor, setPrompt } from '../../src/tui/state.mjs';
 import { createTranslator } from '../../src/i18n/index.mjs';
 
 const t = createTranslator(['en']);
@@ -52,10 +52,12 @@ describe('frame geometry', () => {
     });
   }
 
-  it('carries the pane titles and the first action', () => {
+  it('carries the three pane titles, title bar, and the first action', () => {
     const plain = visible(renderFrame(fixture(), 80, 24, t));
     assert.match(plain, /ACTIONS/);
     assert.match(plain, /DETAILS & STATUS/);
+    assert.match(plain, /CONSOLE/);
+    assert.match(plain, /XPL/);
     assert.match(plain, /Fetch images/);
   });
 
@@ -75,19 +77,22 @@ describe('frame geometry', () => {
     assert.match(plain, /2 lines/);
   });
 
-  it('streams the newest output lines at the bottom of the details pane', () => {
+  it('streams the newest output lines in the console pane', () => {
     let st = fixture();
     st = appendOutput(st, ['boot line one', 'boot line two']);
-    const plain = visible(renderFrame(st, 80, 24, t));
-    assert.match(plain, /boot line one/);
-    assert.match(plain, /boot line two/);
+    const lines = visible(renderFrame(st, 80, 24, t)).split('\n');
+    const consoleIdx = lines.findIndex((l) => l.includes('CONSOLE'));
+    assert.ok(consoleIdx >= 0, 'console header present');
+    const after = lines.slice(consoleIdx).join('\n');
+    assert.match(after, /boot line one/);
+    assert.match(after, /boot line two/);
   });
 
   it('keeps a right padding column before the border on truncated rows', () => {
     const st = appendOutput(fixture(), ['x'.repeat(200)]);
     const plain = visible(renderFrame(st, 80, 24, t));
     for (const line of plain.split('\n')) {
-      if (line.includes('xxx')) assert.ok(line.endsWith(' │'), `truncated row rides the right border: ${line}`);
+      if (line.includes('xxx')) assert.ok(line.endsWith('│ '), `truncated row rides the right border: ${line}`);
     }
   });
 
@@ -99,11 +104,24 @@ describe('frame geometry', () => {
     assert.match(plain, /\[Esc\] Cancel/);
   });
 
+  it('pages the action list when it exceeds the viewport', () => {
+    // 60x18 (canonical floor) → 4 action rows per page, 9 actions = 3 pages.
+    const p1 = visible(renderFrame(fixture(), 60, 18, t));
+    assert.match(p1, /1\/3/);
+    assert.match(p1, /Fetch images/);
+
+    const p2 = visible(renderFrame(setCursor(fixture(), 5), 60, 18, t));
+    assert.match(p2, /2\/3/);
+    assert.match(p2, /Stop/);
+    assert.doesNotMatch(p2, /Fetch images/);
+  });
+
   it('localizes the frame when given another translator', () => {
     const de = createTranslator(['de']);
     const st = appendOutput(fixture(), ['one', 'two']);
     const plain = visible(renderFrame(st, 80, 24, de));
     assert.match(plain, /AKTIONEN/);
+    assert.match(plain, /KONSOLE/);
     assert.match(plain, /Images laden/);
     assert.match(plain, /2 Zeilen/);
   });

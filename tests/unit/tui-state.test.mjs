@@ -12,6 +12,8 @@ import {
   setBusy,
   setCursor,
   setFlash,
+  pageCount,
+  pageOf,
   setPrompt,
   setStatus,
   switchInstance,
@@ -27,6 +29,17 @@ describe('cursor and selection', () => {
     assert.equal(moveCursor({ ...base(), cursor: ACTIONS.length - 1 }, 1).cursor, 0);
   });
 
+  it('pages oversized lists by viewport rows (cursor-following)', () => {
+    assert.equal(pageCount(9), 1);
+    assert.equal(pageCount(3), 3);
+    assert.equal(pageCount(0), 1);
+    assert.equal(pageOf(0, 3), 0);
+    assert.equal(pageOf(2, 3), 0);
+    assert.equal(pageOf(3, 3), 1);
+    assert.equal(pageOf(ACTIONS.length - 1, 3), 2);
+    assert.equal(pageOf(5, 0), 0);
+  });
+
   it('clamps absolute cursor moves', () => {
     assert.equal(setCursor(base(), 99).cursor, ACTIONS.length - 1);
     assert.equal(setCursor(base(), -5).cursor, 0);
@@ -38,9 +51,11 @@ describe('cursor and selection', () => {
     assert.equal(switchInstance({ ...base(), instance: 'debian' }, 1).instance, 'ubuntu');
   });
 
-  it('toggles the backend between the two executors', () => {
+  it('cycles the backend through qemu → docker → podman', () => {
     assert.equal(toggleBackend(base()).backend, 'docker');
-    assert.equal(toggleBackend(toggleBackend(base())).backend, 'qemu');
+    assert.equal(toggleBackend(toggleBackend(base())).backend, 'podman');
+    assert.equal(toggleBackend(toggleBackend(toggleBackend(base()))).backend, 'qemu');
+    assert.equal(toggleBackend({ ...base(), backend: 'bogus' }).backend, 'qemu');
   });
 });
 

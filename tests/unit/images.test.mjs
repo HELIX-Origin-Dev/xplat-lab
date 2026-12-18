@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { createHash } from 'node:crypto';
 
-import { downloadArgs, hashFileForExpected, partPathFor } from '../../src/images.mjs';
+import { downloadArgs, expectedHash, hashFileForExpected, partPathFor } from '../../src/images.mjs';
 
 // Known-answer vectors for "abc" — the algorithm must follow the listing's
 // hash length (SHA-256 listings are 64 hex chars, SHA-512 are 128), or a
@@ -52,6 +52,33 @@ describe('hashFileForExpected', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('expectedHash', () => {
+  const ubuntu = { checksumPattern: /\*?noble-server-cloudimg-amd64\.img$/ };
+  const fedora = { checksumPattern: /Fedora-Cloud-Base-Generic-44-1\.7\.x86_64\.qcow2/ };
+
+  it('parses "<hash>  <name>" and "<hash> *<name>" listings', () => {
+    const h = 'a'.repeat(64);
+    assert.equal(expectedHash(`${h}  noble-server-cloudimg-amd64.img\nother  x`, ubuntu), h);
+    assert.equal(expectedHash(`${h} *noble-server-cloudimg-amd64.img`, ubuntu), h);
+  });
+
+  it('parses Fedora "SHA256 (<name>) = <hash>" listings', () => {
+    const h = 'b'.repeat(64);
+    const listing = [
+      '-----BEGIN PGP SIGNED MESSAGE-----',
+      'Hash: SHA256',
+      '',
+      `SHA256 (Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2) = ${h}`,
+      `SHA256 (Fedora-Cloud-Base-Generic-44-1.7.x86_64.raw.xz) = ${'c'.repeat(64)}`,
+    ].join('\n');
+    assert.equal(expectedHash(listing, fedora), h);
+  });
+
+  it('returns null when no entry matches', () => {
+    assert.equal(expectedHash('deadbeef  something-else.img', ubuntu), null);
   });
 });
 
