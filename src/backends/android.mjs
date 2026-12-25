@@ -12,7 +12,8 @@ import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 
 import { t } from '../i18n/index.mjs';
-import { killTree, pidAlive, sleepSyncMs } from '../platform.mjs';
+import { killTree, pidAlive, resolveBinary, sleepSyncMs } from '../platform.mjs';
+import { parseCopySpec } from '../util.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,7 +35,7 @@ export function resolveAndroidTool(name, env = process.env, platform = process.p
       if (fs.existsSync(c)) return c;
     }
   }
-  return `${name}${ext}`;
+  return resolveBinary(name, { platform, env }) ?? `${name}${ext}`;
 }
 
 export function buildAndroidArgs(instance) {
@@ -117,6 +118,10 @@ export function buildAndroidBackend(instance, dir) {
 
     async start() {
       fs.mkdirSync(P.dir, { recursive: true });
+      const existing = readState();
+      if (existing && !pidAlive(existing.emulatorPid)) {
+        fs.rmSync(P.state, { force: true });
+      }
       if (adbRunning()) {
         log(`emulator already running (${serial})`);
         return;
@@ -162,8 +167,13 @@ export function buildAndroidBackend(instance, dir) {
 
     async status() {
       const st = readState();
+      const alive = Boolean(st?.emulatorPid && pidAlive(st.emulatorPid));
+      if (st && !alive) {
+        fs.rmSync(P.state, { force: true });
+      }
       const up = adbRunning();
-      log(`android: ${instance.avdName} (${serial}) — ${up ? t('status-running') : t('status-stopped')}${st?.emulatorPid ? ` (pid ${st.emulatorPid})` : ''}`);
+      const stateLabel = up || alive ? t('status-running') : t('status-stopped');
+      log(`android: ${instance.avdName} (${serial}) — ${stateLabel}${alive ? ` (pid ${st.emulatorPid})` : ''}`);
     },
 
     stop() {
@@ -197,6 +207,15 @@ export function buildAndroidBackend(instance, dir) {
 
     ssh() {
       return spawnSync(adb, ['-s', serial, 'shell'], { stdio: 'inherit' }).status ?? 1;
+    },
+
+    copy(src, dst) {
+      const { direction, hostPath, guestPath } = parseCopySpec(src, dst);
+      const args =
+        direction === 'to-guest'
+          ? ['-s', serial, 'push', hostPath, guestPath]
+          : ['-s', serial, 'pull', guestPath, hostPath];
+      return spawnSync(adb, args, { stdio: 'inherit', timeout: 600_000 }).status ?? 1;
     },
 
     async screenshot(outPath, opts = {}) {

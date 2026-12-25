@@ -34,7 +34,8 @@ There is nothing to build and nothing to install globally. The three entry point
 
 | Entry point | Purpose |
 | --- | --- |
-| `node scripts/vm.mjs` | The CLI (`fetch`, `create`, `start`, …) |
+| `./bin/xplat` / `.\bin\xplat.ps1` / `bin\xplat.cmd` | Native per-platform launchers (Linux/macOS Bash, Windows PowerShell 5.1/7+, Windows CMD) |
+| `node scripts/vm.mjs` | The CLI (`doctor`, `fetch`, `create`, `start`, `cp`, `screenshot`, …) |
 | `node scripts/tui.mjs` | The three-pane interactive TUI |
 | `node scripts/test.mjs` | The unit test suite |
 
@@ -53,9 +54,9 @@ Example `xplat.local.json`:
 
 ```json
 {
-  "qemuDir": "D:\\Tools\\QEMU",
-  "cacheDir": "D:\\VMs\\cache",
-  "instancesDir": "D:\\VMs"
+  "qemuDir": "<path-to-qemu>",
+  "cacheDir": "<path-to-cache>",
+  "instancesDir": "<path-to-instances>"
 }
 ```
 
@@ -102,7 +103,7 @@ The parallel Debian instance works identically: `node scripts/vm.mjs --instance 
 node scripts/tui.mjs
 ```
 
-A three-pane live control surface: numbered actions on the left (keys `1`–`9` fire them directly), DETAILS & STATUS on the right, and the streaming CONSOLE below. `Tab`/`←`/`→` switch instance, `B` cycles QEMU → Docker → Podman, `R` refreshes status, `q` or `Esc` quits. The full guide — prompts, scrollback, resize behaviour — is [The TUI](/user/tui/).
+A three-pane live control surface: numbered actions on the left (keys `1`–`9`, `0` Screenshot, `D` Doctor), DETAILS & STATUS on the right, and the streaming CONSOLE below. `Tab`/`←`/`→` switch instance, `B` cycles QEMU → Docker → Podman → Android, `R` refreshes status, `Esc`/`Ctrl-C` cancels a running action or quits, `q` quits. The full guide — prompts, scrollback, resize behaviour — is [The TUI](/user/tui/).
 
 ## Updating
 

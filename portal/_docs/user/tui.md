@@ -10,7 +10,7 @@ weight: 2
 node scripts/tui.mjs
 ```
 
-The TUI is a **live control surface**, not a menu wrapper around the CLI: actions on the left, DETAILS & STATUS on the right, and streaming output in the CONSOLE pane below, with the CLI remaining the single execution path underneath (every action spawns `scripts/vm.mjs` as a child and streams its output into the console — so the TUI can never drift from CLI behaviour).
+The TUI is built on the shared `@helix-origin-dev/helix-tui` three-pane engine (vendored byte-identically under `vendor/helix-tui/` until registry publication) and is a **live control surface**, not a menu wrapper around the CLI: actions on the left, DETAILS & STATUS on the right, and streaming output in the CONSOLE pane below, with the CLI remaining the single execution path underneath (every action spawns `scripts/vm.mjs` as a child and streams its output into the console — so the TUI can never drift from CLI behaviour).
 
 The interface is localized through the same Fluent catalogs as the CLI (see [Localization](/user/localization/)).
 
@@ -19,7 +19,7 @@ The interface is localized through the same Fluent catalogs as the CLI (see [Loc
 ![XPlat Lab TUI — three-pane layout: title bar, ACTIONS and DETAILS & STATUS panes, CONSOLE pane, hint bar](/assets/img/tui-preview.png)
 
 - **Title bar:** abbreviation + version + current view (instance · backend · state), so the frame always says which environment you are driving.
-- **Left pane (ACTIONS):** the nine actions only, numbered `1`–`9`; the cursor row is inverted. When the list exceeds the viewport it splits into pages (marked `1/3` in the header) and follows the cursor as you arrow through it.
+- **Left pane (ACTIONS):** eleven actions (`1`–`9`, `0` Screenshot, `D` Doctor); the cursor row is inverted. When the list exceeds the viewport it splits into pages (marked `1/3` in the header) and follows the cursor as you arrow through it.
 - **Right pane (DETAILS & STATUS):** full current values — instance, backend, state, SSH reachability, image cache state, output line count — plus the selected action's description.
 - **CONSOLE pane:** the child process stdout+stderr stream, live, capped at the newest 500 lines; the hint bar below shows transient messages (busy, cancel needed, spawn failures).
 - The terminal uses the alternate screen with the cursor hidden; on exit both are restored.
@@ -29,20 +29,20 @@ The interface is localized through the same Fluent catalogs as the CLI (see [Loc
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` | Move the action cursor (wraps) |
-| `1`–`9` | Fire that action immediately |
+| `1`–`9`, `0`, `D` | Fire that action immediately |
 | `Enter` | Fire the cursor's action |
 | `Tab` or `→` | Next instance |
 | `←` | Previous instance |
-| `B` | Cycle backend (QEMU → Docker → Podman) |
+| `B` | Cycle backend (QEMU → Docker → Podman → Android) |
 | `R` | Refresh status probe now |
 | `PgUp` / `PgDn` | Scroll output history (10 lines) |
 | `Home` / `End` | Jump cursor to first / last action |
-| `q` or `Esc` | Quit (when idle; see busy note below) |
-| `Ctrl-C` | Quit (same busy rules) |
+| `Esc` / `Ctrl-C` | Cancel the running action (if busy) or quit (when idle) |
+| `q` | Quit (when idle; warns if busy) |
 
-Status is probed automatically every 3 seconds (state file + TCP reachability for QEMU; `docker inspect` for Docker) and immediately on instance/backend switches — the status block is live data, not a snapshot from launch.
+Status is probed automatically every 3 seconds (state file + PID liveness + TCP reachability for QEMU; `<engine> inspect` for Docker/Podman; `avd-state.json` + `adb get-state` for Android) and immediately on instance/backend switches — the status block is live data, not a snapshot from launch.
 
-**Busy behaviour:** while an action child is running, firing another action flashes a busy message instead of queueing, and quitting flashes a cancel-needed message — the running child is never orphaned or killed out from under you. Wait for it to finish (output shows `done (exit N)`), then quit normally.
+**Busy behaviour:** while an action child is running, firing another action flashes a busy message instead of queueing; pressing `Esc` or `Ctrl-C` cancels the running child process tree cleanly, while `q` warns and stays open until it finishes or is cancelled.
 
 ## Prompts
 
@@ -64,6 +64,8 @@ Two actions prompt before acting; the prompt line appears at the footer with inl
 | 7 | Reset | `reset` (via confirmation prompt) |
 | 8 | Run command… | `run bash -lc <your command>` (via prompt) |
 | 9 | Shell | `ssh` — TUI suspends, terminal handed to the interactive shell, resumes on exit |
+| 0 | Screenshot | `screenshot <path>` (via prompt, defaults to `<instanceDir>/snapshot.png`) |
+| D | Doctor | `doctor` — inspect host hypervisor, tools, and roots |
 
 ## Output pane
 

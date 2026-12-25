@@ -6,34 +6,36 @@ category: "User"
 weight: 5
 ---
 
-Every verb works the same on all backends; only the executor changes (`--backend qemu|docker|podman`, default `qemu`). Choosing is about **fidelity versus convenience**, and the honest summary is:
+Every verb works the same on all backends; only the executor changes (`--backend qemu|docker|podman|android`, default `qemu`, or `android` for the `android` instance). Choosing is about **fidelity versus convenience**, and the honest summary is:
 
-| | QEMU (default) | Docker / Podman (optional) |
-| --- | --- | --- |
-| Kernel | Guest's own kernel (image's) | **Host kernel**, shared |
-| Filesystem | Real block device (virtio, qcow2 over ext4) | overlayfs |
-| Boot | Cloud-init provisioning, ~30 s to SSH | Seconds; one-shot exec provisioning |
-| RAM | Full guest (1.5 GB default) | `--memory` cap; typically far less resident |
-| Systemd | Real PID 1, normal service behaviour | Not PID 1 unless specially run |
-| Networking | Slirp NAT, loopback hostfwd for SSH | Container network namespace |
-| Best for | Filename semantics, kernel behaviour, packaging truth | Quick iteration, most test suites |
+| | QEMU (default) | Docker / Podman (optional) | Android (AVD) |
+| --- | --- | --- | --- |
+| Kernel | Guest's own kernel (Linux or Windows image) | **Host kernel**, shared | Android emulator kernel |
+| Filesystem | Real block device (virtio/ide qcow2) | overlayfs | AVD disk images |
+| Boot | Cloud-init provisioning, ~30 s to SSH | Seconds; one-shot exec provisioning | Headless emulator boot |
+| RAM | Full guest (1.5–2 GB default) | `--memory` cap; typically far less resident | `-memory` cap (1.5 GB default) |
+| Systemd | Real PID 1, normal service behaviour | Not PID 1 unless specially run | Android init |
+| Networking | Slirp NAT, loopback hostfwd for SSH/QMP | Container network namespace | Emulator loopback `adbPort` |
+| Best for | Filename semantics, kernel behaviour, packaging truth, Windows guests | Quick iteration, most test suites | Android app & visual snapshot tests |
 
 For anything where kernel or filesystem behaviour *is* the thing under test, QEMU is ground truth. The container backends are the fast lane for everything else; Podman (rootless by default) is the daemonless alternative to Docker on Linux hosts.
 
 ## The shared contract
 
-All executors implement exactly: `create`, `start`, `wait`, `status`, `stop`, `reset`, `run`, `ssh` (plus QEMU's internal `serve`). The CLI and TUI never know which executor is behind a verb — that is the point of the registry in `src/backends/index.mjs`, and it is also what makes adding a third backend a bounded job (see [Extending](/developer/extending/)).
+All executors implement: `create`, `start`, `wait`, `status`, `stop`, `reset`, `run`, `copy`, `ssh`, and `screenshot` (plus QEMU's internal `serve`). The CLI and TUI never know which executor is behind a verb — that is the point of the registry in `src/backends/index.mjs`, and it is also what makes adding a new backend a bounded job (see [Extending](/developer/extending/)).
 
-| Verb | QEMU | Docker / Podman |
-| --- | --- | --- |
-| `create` | Keys + seed files + sparse overlay disk | Container (`sleep infinity`) with memory/CPU limits |
-| `start` | Boot VM; detached seed server feeds cloud-init | `docker start`, then install Node if absent |
-| `wait` | Authenticated SSH probe (captured output; quiet progress) | `docker exec` probe |
-| `status` | State file + TCP reachability | `docker inspect` running state |
-| `stop` | SSH `poweroff`, escalate to kill after grace | `docker stop` |
-| `reset` | Roll back to the pristine snapshot (or delete overlay) | Remove container |
-| `run` | SSH + remote shell | `docker exec` + `bash -lc` |
-| `ssh` | Interactive SSH as `dev` | Interactive `bash -l` via exec (no SSH daemon exists in container mode) |
+| Verb | QEMU | Docker / Podman | Android |
+| --- | --- | --- | --- |
+| `create` | Keys + seed files + sparse overlay disk | Container (`sleep infinity`) with memory/CPU limits | Install system image & create AVD |
+| `start` | Boot VM; detached seed server feeds cloud-init (Linux) | `<engine> start`, then install Node if absent | Boot headless emulator (`-no-window`) |
+| `wait` | Authenticated SSH probe (2s poll once port opens) | `<engine> exec` probe | Poll `sys.boot_completed` via `adb` |
+| `status` | State file + PID liveness + TCP reachability | `<engine> inspect` running state | State file + PID liveness + `adb get-state` |
+| `stop` | SSH `poweroff` / `shutdown /s /t 0`, QMP `system_powerdown` fallback | `<engine> stop` | `adb emu kill` + PID fallback |
+| `reset` | Roll back to the pristine snapshot (or delete overlay) | Remove container | Wipe AVD user data |
+| `run` | SSH + remote shell | `<engine> exec` + `bash -lc` | `adb shell` |
+| `copy` | `scp` (`guest:<path>`) | `<engine> cp` | `adb push` / `adb pull` |
+| `screenshot` | QMP `screendump`, `Xvfb` + `scrot`, or `CopyFromScreen` | `Xvfb` + `scrot` | `adb exec-out screencap -p` |
+| `ssh` | Interactive SSH as `dev` | Interactive `bash -l` via exec (no SSH daemon exists in container mode) | Interactive `adb shell` |
 
 ## QEMU in detail
 
@@ -75,4 +77,4 @@ node scripts/vm.mjs run bash -lc "make test 2>&1 | tail -20"
 
 ## Switching backends
 
-`--backend` is per-invocation; instance *names* are shared, execution state is not (a QEMU overlay disk and a container with the same instance name are independent artifacts — `stop`/`reset` only affect the selected backend's). The TUI's `B` key cycles QEMU → Docker → Podman for the session. Typical pattern: iterate on a container backend, verify on QEMU before calling something done.
+`--backend` is per-invocation; instance *names* are shared, execution state is not (a QEMU overlay disk and a container with the same instance name are independent artifacts — `stop`/`reset` only affect the selected backend's). The TUI's `B` key cycles QEMU → Docker → Podman → Android for the session (and switching to the `android` instance selects the `android` backend automatically). Typical pattern: iterate on a container backend, verify on QEMU before calling something done.

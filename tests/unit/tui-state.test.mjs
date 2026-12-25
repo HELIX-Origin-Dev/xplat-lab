@@ -30,13 +30,14 @@ describe('cursor and selection', () => {
   });
 
   it('pages oversized lists by viewport rows (cursor-following)', () => {
-    assert.equal(pageCount(9), 1);
-    assert.equal(pageCount(3), 3);
+    assert.equal(pageCount(11), 1);
+    assert.equal(pageCount(9), 2);
+    assert.equal(pageCount(3), 4);
     assert.equal(pageCount(0), 1);
     assert.equal(pageOf(0, 3), 0);
     assert.equal(pageOf(2, 3), 0);
     assert.equal(pageOf(3, 3), 1);
-    assert.equal(pageOf(ACTIONS.length - 1, 3), 2);
+    assert.equal(pageOf(ACTIONS.length - 1, 3), 3);
     assert.equal(pageOf(5, 0), 0);
   });
 
@@ -45,16 +46,29 @@ describe('cursor and selection', () => {
     assert.equal(setCursor(base(), -5).cursor, 0);
   });
 
-  it('switches instances cyclically', () => {
+  it('switches instances cyclically and honors defaultBackend', () => {
     assert.equal(switchInstance(base(), 1).instance, 'debian');
     assert.equal(switchInstance(base(), -1).instance, 'debian');
     assert.equal(switchInstance({ ...base(), instance: 'debian' }, 1).instance, 'ubuntu');
+
+    const map = {
+      ubuntu: { guestOs: 'linux' },
+      android: { guestOs: 'android', defaultBackend: 'android' },
+    };
+    const st = initialState({ instances: ['ubuntu', 'android'], instance: 'ubuntu', backend: 'qemu' });
+    const toAndroid = switchInstance(st, 1, map);
+    assert.equal(toAndroid.instance, 'android');
+    assert.equal(toAndroid.backend, 'android');
+    const backToUbuntu = switchInstance(toAndroid, 1, map);
+    assert.equal(backToUbuntu.instance, 'ubuntu');
+    assert.equal(backToUbuntu.backend, 'qemu');
   });
 
-  it('cycles the backend through qemu → docker → podman', () => {
+  it('cycles the backend through qemu → docker → podman → android', () => {
     assert.equal(toggleBackend(base()).backend, 'docker');
     assert.equal(toggleBackend(toggleBackend(base())).backend, 'podman');
-    assert.equal(toggleBackend(toggleBackend(toggleBackend(base()))).backend, 'qemu');
+    assert.equal(toggleBackend(toggleBackend(toggleBackend(base()))).backend, 'android');
+    assert.equal(toggleBackend(toggleBackend(toggleBackend(toggleBackend(base())))).backend, 'qemu');
     assert.equal(toggleBackend({ ...base(), backend: 'bogus' }).backend, 'qemu');
   });
 });

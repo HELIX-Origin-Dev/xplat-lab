@@ -1,0 +1,30 @@
+{
+  "name": "@helix-origin-dev/helix-tui",
+  "version": "0.1.0",
+  "description": "Reusable HELIX three-pane terminal UI engine for Node.js (zero dependencies, pure ANSI frame composer, key decoder, and interactive runner).",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "src/",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HELIX-Origin-Dev/HELIX-TUI.git",
+    "directory": "node"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

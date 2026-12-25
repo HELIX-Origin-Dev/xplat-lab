@@ -1,7 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 
-import { quoteRemoteArg, remoteCommand, takeFlags } from '../../src/util.mjs';
+import {
+  isPortOpen,
+  parseCopySpec,
+  quoteRemoteArg,
+  remoteCommand,
+  takeFlags,
+} from '../../src/util.mjs';
 
 describe('quoteRemoteArg', () => {
   it('leaves plain arguments untouched', () => {
@@ -59,5 +66,46 @@ describe('takeFlags', () => {
 
   it('throws when a flag has no value', () => {
     assert.throws(() => takeFlags(['--instance'], ['--instance']), /requires a value/);
+  });
+});
+
+describe('parseCopySpec', () => {
+  it('parses host -> guest and guest -> host directions', () => {
+    assert.deepEqual(parseCopySpec('/tmp/a.txt', 'guest:/var/tmp/a.txt'), {
+      direction: 'to-guest',
+      hostPath: '/tmp/a.txt',
+      guestPath: '/var/tmp/a.txt',
+    });
+    assert.deepEqual(parseCopySpec('guest:/var/tmp/a.txt', '/tmp/b.txt'), {
+      direction: 'from-guest',
+      hostPath: '/tmp/b.txt',
+      guestPath: '/var/tmp/a.txt',
+    });
+    assert.deepEqual(parseCopySpec(':/etc/hosts', './hosts'), {
+      direction: 'from-guest',
+      hostPath: './hosts',
+      guestPath: '/etc/hosts',
+    });
+  });
+
+  it('rejects ambiguous double-local, double-guest, or missing specs', () => {
+    assert.throws(() => parseCopySpec('/a', '/b'), /usage: cp/);
+    assert.throws(() => parseCopySpec('guest:/a', 'guest:/b'), /usage: cp/);
+    assert.throws(() => parseCopySpec('/a', 'guest:'), /usage: cp/);
+    assert.throws(() => parseCopySpec('/a', undefined), /usage: cp/);
+  });
+});
+
+describe('isPortOpen', () => {
+  it('returns true for an open loopback port and false once closed', async () => {
+    const server = net.createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    try {
+      assert.equal(await isPortOpen(port), true);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    assert.equal(await isPortOpen(port, '127.0.0.1', 300), false);
   });
 });

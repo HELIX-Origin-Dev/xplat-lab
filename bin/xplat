@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Native POSIX launcher for xplat-lab (Linux & macOS).
+# Resolves symlinks, prefers OS-native tool paths, locates Node.js, and
+# routes `tui`, `test`, `vm`, or direct CLI verbs.
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$DIR/$SOURCE" ;;
+  esac
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+REPO_ROOT="$(cd -P "$SCRIPT_DIR/.." >/dev/null 2>&1 && pwd)"
+
+if [ "$(uname -s)" = "Darwin" ]; then
+  for brew_bin in /opt/homebrew/bin /usr/local/bin; do
+    if [ -d "$brew_bin" ]; then
+      case ":$PATH:" in
+        *":$brew_bin:"*) ;;
+        *) PATH="$brew_bin:$PATH" ;;
+      esac
+    fi
+  done
+  export PATH
+fi
+
+resolve_node() {
+  if [ -n "${XPLAT_NODE:-}" ] && [ -x "$XPLAT_NODE" ]; then
+    printf '%s\n' "$XPLAT_NODE"
+    return 0
+  fi
+  if [ -n "${NODE_BIN:-}" ] && [ -x "$NODE_BIN" ]; then
+    printf '%s\n' "$NODE_BIN"
+    return 0
+  fi
+  if command -v node >/dev/null 2>&1; then
+    command -v node
+    return 0
+  fi
+  for candidate in /opt/homebrew/bin/node /usr/local/bin/node; do
+    if [ -x "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  # Generic sibling Tools/node-*/bin/node lookup (up to 3 parent levels).
+  local dir="$REPO_ROOT"
+  local level=0
+  while [ "$level" -le 3 ]; do
+    for candidate in "$dir"/Tools/node-*/bin/node; do
+      if [ -x "$candidate" ]; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done
+    local parent
+    parent="$(dirname "$dir")"
+    if [ "$parent" = "$dir" ]; then
+      break
+    fi
+    dir="$parent"
+    level=$((level + 1))
+  done
+  if [ -d "${HOME:-}/.nvm/versions/node" ]; then
+    local latest=""
+    for candidate in "$HOME"/.nvm/versions/node/*/bin/node; do
+      if [ -x "$candidate" ]; then
+        latest="$candidate"
+      fi
+    done
+    if [ -n "$latest" ]; then
+      printf '%s\n' "$latest"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+if ! NODE_EXE="$(resolve_node)"; then
+  printf '[xplat] ERROR: Node.js 20+ not found. Set XPLAT_NODE or add node to PATH.\n' >&2
+  exit 1
+fi
+
+SUB="${1:-}"
+case "$SUB" in
+  tui)
+    shift
+    exec "$NODE_EXE" "$REPO_ROOT/scripts/tui.mjs" "$@"
+    ;;
+  test)
+    shift
+    exec "$NODE_EXE" "$REPO_ROOT/scripts/test.mjs" "$@"
+    ;;
+  vm)
+    shift
+    exec "$NODE_EXE" "$REPO_ROOT/scripts/vm.mjs" "$@"
+    ;;
+  *)
+    exec "$NODE_EXE" "$REPO_ROOT/scripts/vm.mjs" "$@"
+    ;;
+esac

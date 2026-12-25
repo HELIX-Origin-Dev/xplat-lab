@@ -116,40 +116,27 @@ export function ppmToPng(ppmBuf) {
 }
 
 /**
- * Trigger QEMU QMP `screendump` over a loopback TCP QMP port and convert
- * the captured PPM framebuffer to PNG at `outPngPath`.
+ * Send one QEMU QMP JSON-RPC command over a loopback TCP QMP port
+ * (greeting → `qmp_capabilities` → command) and resolve with `msg.return`.
  */
-export function qmpScreendump(qmpPort, outPngPath, timeoutMs = 15_000) {
-  const ppmPath = `${outPngPath}.tmp.ppm`;
+export function qmpCommand(qmpPort, execute, args = {}, timeoutMs = 10_000) {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host: '127.0.0.1', port: qmpPort });
     let buffer = '';
     let phase = 'greeting';
     const timer = setTimeout(() => {
       socket.destroy();
-      reject(new Error(`QMP screendump timed out on 127.0.0.1:${qmpPort}`));
+      reject(new Error(`QMP ${execute} timed out on 127.0.0.1:${qmpPort}`));
     }, timeoutMs);
 
-    const finish = (err) => {
+    const finish = (err, value) => {
       clearTimeout(timer);
       socket.destroy();
-      if (err) {
-        fs.rmSync(ppmPath, { force: true });
-        return reject(err);
-      }
-      try {
-        const ppm = fs.readFileSync(ppmPath);
-        const png = ppmToPng(ppm);
-        fs.writeFileSync(outPngPath, png);
-        fs.rmSync(ppmPath, { force: true });
-        resolve(outPngPath);
-      } catch (convErr) {
-        fs.rmSync(ppmPath, { force: true });
-        reject(convErr);
-      }
+      if (err) reject(err);
+      else resolve(value);
     };
 
-    socket.on('error', finish);
+    socket.on('error', (err) => finish(err));
     socket.on('data', (chunk) => {
       buffer += chunk.toString('utf8');
       const lines = buffer.split(/\r?\n/);
@@ -169,16 +156,31 @@ export function qmpScreendump(qmpPort, outPngPath, timeoutMs = 15_000) {
           phase = 'caps';
           socket.write(`${JSON.stringify({ execute: 'qmp_capabilities' })}\n`);
         } else if (phase === 'caps' && msg.return !== undefined) {
-          phase = 'dump';
-          socket.write(
-            `${JSON.stringify({ execute: 'screendump', arguments: { filename: ppmPath } })}\n`
-          );
-        } else if (phase === 'dump' && msg.return !== undefined) {
-          return finish(null);
+          phase = 'cmd';
+          socket.write(`${JSON.stringify({ execute, arguments: args })}\n`);
+        } else if (phase === 'cmd' && msg.return !== undefined) {
+          return finish(null, msg.return);
         }
       }
     });
   });
+}
+
+/**
+ * Trigger QEMU QMP `screendump` over a loopback TCP QMP port and convert
+ * the captured PPM framebuffer to PNG at `outPngPath`.
+ */
+export async function qmpScreendump(qmpPort, outPngPath, timeoutMs = 15_000) {
+  const ppmPath = `${outPngPath}.tmp.ppm`;
+  try {
+    await qmpCommand(qmpPort, 'screendump', { filename: ppmPath }, timeoutMs);
+    const ppm = fs.readFileSync(ppmPath);
+    const png = ppmToPng(ppm);
+    fs.writeFileSync(outPngPath, png);
+    return outPngPath;
+  } finally {
+    fs.rmSync(ppmPath, { force: true });
+  }
 }
 
 /**

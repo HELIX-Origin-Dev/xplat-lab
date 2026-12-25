@@ -16,9 +16,12 @@ flowchart TD
     APP -->|spawns| CLI
     CLIM --> CFG["src/config.mjs<br/>(catalog, profiles, roots)"]
     CLIM --> IMG["src/images.mjs<br/>(fetch + verify)"]
+    CLIM --> DOC["src/doctor.mjs<br/>(host capability report)"]
     CLIM --> REG["src/backends/index.mjs<br/>(registry)"]
     REG --> QEMU["backends/qemu.mjs"]
     REG --> DOCKER["backends/docker.mjs"]
+    REG --> ANDROID["backends/android.mjs"]
+    QEMU --> PLAT["src/platform.mjs<br/>(platform/{linux,macos,windows}.mjs)"]
     CLIM --> I18N["src/i18n/index.mjs<br/>(Fluent chain)"]
     QEMU -->|"serve (detached child)"| CLI
     IMG --> I18N
@@ -33,16 +36,23 @@ flowchart TD
 | `src/config.mjs` | Image catalog, instance profiles, root resolution (env → `xplat.local.json` → `~/.xplat`), QEMU executable paths | `fs` (config file read), `os`, `path` |
 | `src/images.mjs` | Fetch + checksum-verify catalog images; repair-on-mismatch; cache listing | `fs`, `crypto`, `curl` subprocess |
 | `src/i18n/index.mjs` | Fluent bundles, locale negotiation (gettext-style), per-message fallback chain | `fs` (catalogs) |
-| `src/util.mjs` | Pure helpers: POSIX remote quoting, flag extraction | nothing (pure) |
+| `src/util.mjs` | Shared helpers: POSIX remote quoting, flag extraction, TCP port probe (`isPortOpen`), `parseCopySpec` | `net`, `path` |
+| `src/platform.mjs` | OS platform dispatcher (`resolveBinary`, `probeHypervisor`, `machineFor`, `cpuFor`, `hostCapabilities`, `killTree`) | dispatches to `src/platform/{linux,macos,windows}.mjs` |
+| `src/platform/{linux,macos,windows}.mjs` | Per-OS binary discovery, hypervisor probes (`/dev/kvm`, `sysctl kern.hv_support`, WHPX), machine defaults, container engine preference, process-tree kill | OS calls (`fs`, `child_process`) |
+| `src/doctor.mjs` | Pure `formatDoctorReport` + live `runDoctor` host check | delegates probe to `src/platform.mjs` |
+| `src/visual.mjs` | Pure PPM→PNG encoder, QMP JSON-RPC client (`qmpCommand`, `qmpScreendump`), Linux/Windows snapshot script builders | `fs`, `net`, `zlib` |
 | `src/backends/index.mjs` | Registry: instance key → profile, backend selection, instance dirs | errors on unknown instance/backend |
-| `src/backends/qemu.mjs` | QEMU lifecycle + seed HTTP server; state file; boot log via file chardev | `child_process`, `net`, `http`, `fs` |
-| `src/backends/docker.mjs` | Container backends (Docker/Podman, one engine-parameterized factory); exec-based run/ssh | `child_process`, `fs` |
+| `src/backends/qemu.mjs` | QEMU lifecycle + seed HTTP server; state file; boot log via file chardev; QMP powerdown/screendump; `scp` copy | `child_process`, `net`, `http`, `fs` |
+| `src/backends/docker.mjs` | Container backends (Docker/Podman, one engine-parameterized factory); exec-based run/ssh/cp/screenshot | `child_process`, `fs` |
+| `src/backends/android.mjs` | Headless Android AVD backend (`emulator -no-window`, `adb push/pull/screencap`) | `child_process`, `fs` |
+| `bin/xplat`, `bin/xplat.ps1`, `bin/xplat.cmd` | Native per-platform launchers (Linux/macOS Bash, Windows PowerShell 5.1/7+, Windows CMD) | env/PATH discovery, exec |
 | `src/cli.mjs` | Argument parsing (`--instance`/`--backend` consumed first), verb dispatch, localized help | delegates everything |
-| `src/tui/state.mjs` | Pure state transitions: cursor, prompts, output ring buffer (cap 500), status merge | nothing (pure) |
-| `src/tui/render.mjs` | Pure frame rendering to exact terminal geometry | nothing (pure) |
-| `src/tui/keys.mjs` | Raw input chunks → semantic key events; partial escape-sequence holding | nothing (pure) |
-| `src/tui/theme.mjs` | Colors/styles for render | nothing (pure) |
-| `src/tui/app.mjs` | The only impure TUI module: raw stdin, redraw timer, status probes, child spawning | terminal, processes, `fs`/`net` probes |
+| `src/tui/state.mjs` | Thin domain state wrapper over `@helix-origin-dev/helix-tui`: actions list, instance/backend cycling, status merge | nothing (pure) |
+| `src/tui/render.mjs` | Thin frame adapter mapping localized state to `@helix-origin-dev/helix-tui`'s `renderThreePane()` | nothing (pure) |
+| `src/tui/keys.mjs` | Re-export of `decodeKeys` from `@helix-origin-dev/helix-tui` | nothing (pure) |
+| `src/tui/theme.mjs` | Re-export of glyphs/styles from `@helix-origin-dev/helix-tui` | nothing (pure) |
+| `src/tui/app.mjs` | Thin controller over `@helix-origin-dev/helix-tui`'s `runThreePaneApp()`: status probes, `scripts/vm.mjs` child spawning, cancellation | processes, `fs`/`net` probes |
+| `vendor/helix-tui/` | Byte-synced vendored copy of `@helix-origin-dev/helix-tui` (canonical source: `HELIX-Origin-Dev/HELIX-TUI` `node/`) until registry publish | — |
 | `scripts/vm.mjs`, `scripts/tui.mjs`, `scripts/test.mjs` | Thin entry points (path resolution + exit-code forwarding) | — |
 
 ## Invariants worth preserving

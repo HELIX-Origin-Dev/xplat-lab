@@ -6,7 +6,7 @@ category: "User"
 weight: 3
 ---
 
-The CLI entry point is `node scripts/vm.mjs`. Two axes select what a command acts on; everything else is a verb plus its arguments.
+The CLI entry point is `node scripts/vm.mjs` (or the native launchers `./bin/xplat`, `.\bin\xplat.ps1`, and `bin\xplat.cmd`). Two axes select what a command acts on; everything else is a verb plus its arguments.
 
 ## Global flags
 
@@ -14,8 +14,8 @@ Flags come **before** the verb (they are consumed first):
 
 | Flag | Values | Default | Meaning |
 | --- | --- | --- | --- |
-| `--instance <name>` | `ubuntu`, `debian`, … (catalog keys in `src/config.mjs`) | `ubuntu` | Which named instance to act on |
-| `--backend <name>` | `qemu`, `docker`, `podman` | `qemu` | Which executor runs the command |
+| `--instance <name>` | `ubuntu`, `debian`, `fedora`, `windows`, `android`, … (catalog keys in `src/config.mjs`) | `ubuntu` | Which named instance to act on |
+| `--backend <name>` | `qemu`, `docker`, `podman`, `android` | `qemu` (or `android` for `android` instance) | Which executor runs the command |
 
 ```
 node scripts/vm.mjs --instance debian --backend qemu start
@@ -23,6 +23,10 @@ node scripts/vm.mjs --backend docker run uname -a
 ```
 
 With no arguments the CLI prints localized help and exits `0`; an unknown verb prints help and exits `1`.
+
+## `doctor [--json]`
+
+Inspect the host platform, CPU/RAM resources, native hypervisor availability (KVM `/dev/kvm` access on Linux, HVF on macOS, WHPX on Windows), resolved paths for every backend binary (`qemu`, `qemu-img`, `ssh`, `ssh-keygen`, `scp`, `curl`, `docker`, `podman`, `adb`, `emulator`, `avdmanager`), and effective storage roots. Pass `--json` for machine-readable output.
 
 ## `fetch [image …]`
 
@@ -97,6 +101,23 @@ node scripts/vm.mjs --backend docker run cat /etc/os-release
 ```
 
 Because the guest shell parses the joined string, prefer passing explicit argv (`run bash -lc "make test"`) for anything with pipes, redirects, or quotes of its own — see [Backends](/user/backends/#remote-command-quoting).
+
+## `cp <src> <dst>` (alias: `copy`)
+
+Copy files or directories between host and guest. Exactly one side uses the `guest:<path>` (or `:<path>`) prefix:
+
+- **QEMU:** `scp` using the instance key and loopback SSH port (`-r` for directories and `from-guest`).
+- **Docker/Podman:** `<engine> cp`.
+- **Android:** `adb push` / `adb pull`.
+
+```
+node scripts/vm.mjs cp ./artifact.deb guest:/tmp/artifact.deb
+node scripts/vm.mjs cp guest:/tmp/result.log ./result.log
+```
+
+## `screenshot <out.png> [--cmd <app>] [--delay <s>] [--geometry WxHxD] [--framebuffer] [--ssh]` (alias: `snapshot`)
+
+Capture a headless PNG screenshot without opening a GUI window on the host: QEMU QMP `screendump` (converted PPM → PNG in pure Node), Linux `Xvfb` + `scrot`, Windows PowerShell `CopyFromScreen`, or Android `adb exec-out screencap -p`.
 
 ## `ssh`
 

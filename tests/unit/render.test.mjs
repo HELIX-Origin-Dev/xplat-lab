@@ -105,7 +105,7 @@ describe('frame geometry', () => {
   });
 
   it('pages the action list when it exceeds the viewport', () => {
-    // 60x18 (canonical floor) → 4 action rows per page, 9 actions = 3 pages.
+    // 60x18 (canonical floor) → 4 action rows per page, 11 actions = 3 pages.
     const p1 = visible(renderFrame(fixture(), 60, 18, t));
     assert.match(p1, /1\/3/);
     assert.match(p1, /Fetch images/);
@@ -114,6 +114,10 @@ describe('frame geometry', () => {
     assert.match(p2, /2\/3/);
     assert.match(p2, /Stop/);
     assert.doesNotMatch(p2, /Fetch images/);
+
+    const p3 = visible(renderFrame(setCursor(fixture(), 10), 60, 18, t));
+    assert.match(p3, /3\/3/);
+    assert.match(p3, /Doctor/);
   });
 
   it('localizes the frame when given another translator', () => {

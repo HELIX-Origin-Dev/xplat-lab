@@ -2,7 +2,7 @@
  * Backend registry — the one place that knows which executors exist.
  *
  * Every backend implements the same surface:
- *   create() start() wait() status() stop() reset() run(argv) ssh() screenshot(outPath, opts)
+ *   create() start() wait() status() stop() reset() run(argv) ssh() copy(src, dst) screenshot(outPath, opts)
  * (plus `serve` for QEMU's internal seed server). Selection is by name;
  * nothing outside this module imports a concrete backend.
  */

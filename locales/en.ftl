@@ -27,6 +27,10 @@ action-run-label = Run command…
 action-run-desc = inside the instance
 action-shell-label = Shell
 action-shell-desc = interactive session
+action-screenshot-label = Screenshot
+action-screenshot-desc = capture headless PNG
+action-doctor-label = Doctor
+action-doctor-desc = check host capabilities
 
 # ── TUI: details pane ────────────────────────────────────────────────────
 kv-instance = Instance
@@ -49,25 +53,29 @@ output-lines = { $count ->
 }
 
 # ── TUI: hints and prompts ───────────────────────────────────────────────
-hints-nav = [Up/Dn] Move  [Enter/1-9] Run  [Tab] Instance  [B] Backend  [PgUp/PgDn] Scroll  [R]efresh  [Q]uit
+hints-nav = [Up/Dn] Move  [Enter/0-9/D] Run  [Tab] Instance  [B] Backend  [PgUp/PgDn] Scroll  [R]efresh  [Q]uit
 prompt-run-label = Run in instance
 prompt-reset-label = Discard instance state? y/N
+prompt-screenshot-label = Screenshot PNG path
 prompt-hint = [Enter] OK  [Esc] Cancel
 
 # ── TUI: output lines ────────────────────────────────────────────────────
 banner-line = xplat-lab — cross-platform test environments
 banner-help = Select an action on the left; output streams here.
 flash-cancel = action running — [Esc] cancels it, or let it finish
+flash-cancelled = action cancelled.
 flash-busy = an action is already running
 done-exit = ── done (exit { $code }) ──
 spawn-failed = spawn failed: { $error }
 
 # ── CLI: usage ───────────────────────────────────────────────────────────
 cli-help-title = xplat-lab — cross-platform test VMs ({ $entry })
-cli-help-commands =     node scripts/vm.mjs fetch [image…]          download + verify images
+cli-help-commands =     node scripts/vm.mjs doctor [--json]          check host hypervisor & tools
+    node scripts/vm.mjs fetch [image…]          download + verify images
     node scripts/vm.mjs images                 show the image cache
     node scripts/vm.mjs create|start|wait|status|stop|reset
     node scripts/vm.mjs run [--cwd <dir>] <command…>
+    node scripts/vm.mjs cp <src> <dst>         copy host <-> guest:<path>
     node scripts/vm.mjs screenshot <out.png> [--cmd <app>] [--delay <s>]
     node scripts/vm.mjs ssh
 cli-help-flags =     --instance <name>   { $instances }
@@ -102,6 +110,8 @@ qemu-creating-disk = creating disk overlay (backing file = pristine image)…
 qemu-created = created.
 qemu-no-disk = no disk overlay — run: create first
 qemu-already-state = note: state file exists — is it already running? (status)
+qemu-already-running = already running (qemu pid { $qemuPid })
+qemu-stale-cleaned = cleaned stale vm-state.json (previous pid { $qemuPid } exited)
 qemu-booting = booting { $name } ({ $ram } MB, { $cpus } vCPU)…
 qemu-started = started (qemu pid { $qemuPid }, seed pid { $servePid })
 qemu-exited-at-startup = qemu exited at startup — see { $log }
@@ -111,6 +121,7 @@ qemu-ssh-timeout = SSH did not come up within { $timeout }s — inspect { $log }
 qemu-ssh-last-error = Last SSH error: { $error }
 qemu-serve-died = seed server exited — see { $log }
 qemu-not-started = not started (no vm-state.json)
+qemu-status-stale = stopped (stale vm-state.json — pid { $qemuPid } is not running)
 qemu-status-started = started { $time } (qemu pid { $qemuPid }, seed pid { $servePid })
 qemu-ssh-reachable = SSH: reachable
 qemu-ssh-unreachable = SSH: not reachable (booting, or dead — see boot.log)

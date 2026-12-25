@@ -21,19 +21,28 @@
  */
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
 import http from 'node:http';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 
-import { NODE_MAJOR, QEMU_EXE, QEMU_IMG, imageFile } from '../config.mjs';
+import { NODE_MAJOR, QEMU_EXE, QEMU_IMG, ROOTS, imageFile } from '../config.mjs';
 import { t } from '../i18n/index.mjs';
-import { accelFor, killTree, pidAlive, sleepSyncMs } from '../platform.mjs';
-import { remoteCommand } from '../util.mjs';
+import {
+  cpuFor,
+  killTree,
+  machineFor,
+  pidAlive,
+  probeHypervisor,
+  qemuArchFor,
+  resolveBinary,
+  sleepSyncMs,
+} from '../platform.mjs';
+import { isPortOpen, parseCopySpec, remoteCommand } from '../util.mjs';
 import {
   buildLinuxVisualScript,
   buildWindowsVisualScript,
   extractBase64Png,
+  qmpCommand,
   qmpScreendump,
 } from '../visual.mjs';
 
@@ -56,19 +65,6 @@ export function parseSnapshotList(text) {
     }
   }
   return names;
-}
-
-function isPortOpen(port) {
-  return new Promise((resolve) => {
-    const socket = net.connect({ port, host: '127.0.0.1' });
-    const done = (value) => {
-      socket.destroy();
-      resolve(value);
-    };
-    socket.once('connect', () => done(true));
-    socket.once('error', () => done(false));
-    socket.setTimeout(1500, () => done(false));
-  });
 }
 
 /**
@@ -106,9 +102,15 @@ export function buildQemuBackend(instance, entryScript, dir, instanceKey) {
     }
   };
 
+  const extraQemuDirs = ROOTS.qemuDir ? [ROOTS.qemuDir] : [];
+  const findQemuExe = () => resolveBinary(QEMU_EXE, { extraDirs: extraQemuDirs });
+  const findQemuImg = () => resolveBinary(QEMU_IMG, { extraDirs: extraQemuDirs });
+
   const snapshotList = () => {
+    const imgBin = findQemuImg();
+    if (!imgBin) return [];
     try {
-      const out = execFileSync(QEMU_IMG, ['snapshot', '-l', P.disk], { encoding: 'utf8' });
+      const out = execFileSync(imgBin, ['snapshot', '-l', P.disk], { encoding: 'utf8' });
       return parseSnapshotList(out);
     } catch {
       return [];
@@ -119,8 +121,10 @@ export function buildQemuBackend(instance, entryScript, dir, instanceKey) {
 
   /** Capture the pristine snapshot on a quiescent (powered-off) disk. */
   const captureSnapshot = () => {
+    const imgBin = findQemuImg();
+    if (!imgBin) return;
     try {
-      execFileSync(QEMU_IMG, ['snapshot', '-c', SNAPSHOT_NAME, P.disk], { stdio: 'ignore' });
+      execFileSync(imgBin, ['snapshot', '-c', SNAPSHOT_NAME, P.disk], { stdio: 'ignore' });
       log(t('qemu-snapshot-created'));
     } catch {
       /* snapshot is best-effort — reset falls back to a fresh disk */
@@ -154,6 +158,8 @@ export function buildQemuBackend(instance, entryScript, dir, instanceKey) {
     '-o', `UserKnownHostsFile=${P.knownHosts}`,
     '-o', 'StrictHostKeyChecking=accept-new',
     '-o', 'ConnectTimeout=5',
+    '-o', 'ServerAliveInterval=15',
+    '-o', 'ServerAliveCountMax=3',
     '-o', 'BatchMode=yes',
     // Destination BEFORE the remote command — ssh parses `ssh opts dest cmd`.
     `${instance.user}@127.0.0.1`,
@@ -231,8 +237,10 @@ runcmd:
     create() {
       // The instance directory must exist before ssh-keygen writes into it.
       fs.mkdirSync(P.dir, { recursive: true });
-      if (!fs.existsSync(QEMU_EXE)) die(t('qemu-need-qemu', { path: QEMU_EXE }));
-      if (!fs.existsSync(QEMU_IMG)) die(t('qemu-need-img', { path: QEMU_IMG }));
+      const qemuExe = findQemuExe();
+      const qemuImg = findQemuImg();
+      if (!qemuExe) die(t('qemu-need-qemu', { path: QEMU_EXE }));
+      if (!qemuImg) die(t('qemu-need-img', { path: QEMU_IMG }));
       if (instance.guestOs === 'windows') {
         if (!fs.existsSync(baseImage)) {
           die(
@@ -251,7 +259,7 @@ runcmd:
       }
       log(t('qemu-creating-disk'));
       spawnSync(
-        QEMU_IMG,
+        qemuImg,
         ['create', '-f', 'qcow2', '-b', baseImage, '-F', 'qcow2', P.disk, instance.diskVirtualSize],
         { stdio: 'inherit' }
       );
@@ -278,7 +286,19 @@ runcmd:
 
     async start() {
       if (!fs.existsSync(P.disk)) die(t('qemu-no-disk'));
-      if (readState()) log(t('qemu-already-state'));
+      const qemuExe = findQemuExe();
+      if (!qemuExe) die(t('qemu-need-qemu', { path: QEMU_EXE }));
+
+      const existing = readState();
+      if (existing) {
+        if (pidAlive(existing.qemuPid)) {
+          log(t('qemu-already-running', { qemuPid: existing.qemuPid }));
+          return;
+        }
+        log(t('qemu-stale-cleaned', { qemuPid: existing.qemuPid ?? 0 }));
+        fs.rmSync(P.state, { force: true });
+        fs.rmSync(P.pidFile, { force: true });
+      }
 
       const isWindows = instance.guestOs === 'windows';
       let servePid = null;
@@ -293,11 +313,14 @@ runcmd:
         servePid = serve.pid;
       }
 
+      const hv = probeHypervisor();
+      const accel = hv.accel;
+      if (accel === 'tcg') log(hv.detail);
       const args = [
         '-name', instance.name,
-        '-machine', process.platform === 'win32' ? 'q35,kernel-irqchip=off' : 'q35',
-        '-accel', accelFor(), // whpx (Windows) / kvm (Linux) / hvf (macOS); tcg elsewhere
-        '-cpu', 'max', // fallback 'qemu64' on CPUID faults
+        '-machine', machineFor(),
+        '-accel', accel,
+        '-cpu', cpuFor(accel, qemuArchFor(process.arch)),
         '-smp', String(instance.cpus),
         '-m', String(instance.ramMb),
         '-drive', `file=${P.disk},if=${isWindows ? 'ide' : 'virtio'},format=qcow2`,
@@ -320,7 +343,7 @@ runcmd:
 
       log(t('qemu-booting', { name: instance.name, ram: instance.ramMb, cpus: instance.cpus }));
       fs.appendFileSync(P.bootLog, `\n===== start ${new Date().toISOString()} =====\n`);
-      const qemu = spawn(QEMU_EXE, args, {
+      const qemu = spawn(qemuExe, args, {
         detached: true,
         stdio: ['ignore', 'inherit', 'inherit'],
       });
@@ -366,7 +389,8 @@ runcmd:
             die(t('qemu-serve-died', { log: P.serveLog }) + (tail ? `\n${tail}` : ''));
           }
         }
-        if (await isPortOpen(instance.sshPort)) {
+        const portOpen = await isPortOpen(instance.sshPort);
+        if (portOpen) {
           // Port open is not proof — require a real authenticated session.
           // Probe output is captured, not inherited: banner-exchange noise
           // from a half-booted sshd is expected, not an error to show.
@@ -385,7 +409,7 @@ runcmd:
             (probe.stderr?.toString() ?? '').trim().split('\n').filter(Boolean).pop() ?? '';
         }
         process.stdout.write('.');
-        await sleep(5000);
+        await sleep(portOpen ? 2000 : 5000);
       }
       process.stdout.write('\n');
       die(
@@ -400,18 +424,22 @@ runcmd:
         log(t('qemu-not-started'));
         return;
       }
+      if (!pidAlive(state.qemuPid)) {
+        log(t('qemu-status-stale', { qemuPid: state.qemuPid ?? 0 }));
+        return;
+      }
       log(
         t('qemu-status-started', {
           time: state.startedAt,
           qemuPid: state.qemuPid,
-          servePid: state.servePid,
+          servePid: state.servePid ?? 0,
         })
       );
       const up = await isPortOpen(instance.sshPort);
       log(up ? t('qemu-ssh-reachable') : t('qemu-ssh-unreachable'));
     },
 
-    stop() {
+    async stop() {
       const state = readState();
       if (!state) {
         // State lost but QEMU wrote a pidfile — don't orphan the VM.
@@ -430,7 +458,16 @@ runcmd:
         return;
       }
       log(t('qemu-stopping'));
-      spawnSync('ssh', sshArgs(['sudo', 'poweroff']), { stdio: 'inherit', timeout: 15000 });
+      const isWindows = instance.guestOs === 'windows';
+      const shutdownCmd = isWindows ? ['shutdown', '/s', '/t', '0'] : ['sudo', 'poweroff'];
+      const sshRes = spawnSync('ssh', sshArgs(shutdownCmd), { stdio: 'inherit', timeout: 15000 });
+      if (sshRes.status !== 0 && instance.qmpPort && (await isPortOpen(instance.qmpPort))) {
+        try {
+          await qmpCommand(instance.qmpPort, 'system_powerdown', {}, 5000);
+        } catch {
+          /* fall through to wait + killTree */
+        }
+      }
 
       const deadline = Date.now() + 30000;
       while (Date.now() < deadline) {
@@ -453,11 +490,12 @@ runcmd:
       log(t('qemu-stopped'));
     },
 
-    reset() {
-      this.stop();
-      if (hasSnapshot()) {
+    async reset() {
+      await this.stop();
+      const qemuImg = findQemuImg();
+      if (qemuImg && hasSnapshot()) {
         try {
-          execFileSync(QEMU_IMG, ['snapshot', '-a', SNAPSHOT_NAME, P.disk], { stdio: 'ignore' });
+          execFileSync(qemuImg, ['snapshot', '-a', SNAPSHOT_NAME, P.disk], { stdio: 'ignore' });
           log(t('qemu-snapshot-restored'));
           return;
         } catch {
@@ -486,6 +524,24 @@ runcmd:
 
     ssh() {
       return spawnSync('ssh', sshArgs(), { stdio: 'inherit' }).status ?? 1;
+    },
+
+    copy(src, dst) {
+      const { direction, hostPath, guestPath } = parseCopySpec(src, dst);
+      const scpBin = resolveBinary('scp') ?? 'scp';
+      const isDir = direction === 'from-guest' || (fs.existsSync(hostPath) && fs.statSync(hostPath).isDirectory());
+      const args = [
+        '-P', String(instance.sshPort),
+        '-i', usableKeyPath(),
+        '-o', `UserKnownHostsFile=${P.knownHosts}`,
+        '-o', 'StrictHostKeyChecking=accept-new',
+        '-o', 'BatchMode=yes',
+        ...(isDir ? ['-r'] : []),
+        ...(direction === 'to-guest'
+          ? [hostPath, `${instance.user}@127.0.0.1:${guestPath}`]
+          : [`${instance.user}@127.0.0.1:${guestPath}`, hostPath]),
+      ];
+      return spawnSync(scpBin, args, { stdio: 'inherit', timeout: 600_000 }).status ?? 1;
     },
 
     async screenshot(outPath, opts = {}) {

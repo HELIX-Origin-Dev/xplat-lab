@@ -1,25 +1,25 @@
 /**
- * The interactive TUI — terminal I/O around the pure state/render core.
- *
- * This module is the only impure part of src/tui/: raw-mode stdin, the
- * redraw timer, status probes (state file + TCP reachability, or `docker
- * inspect`) and child processes. Every action runs `scripts/vm.mjs` as a
- * child — the CLI stays the single execution path and the UI streams its
- * output instead of freezing.
+ * The interactive xplat-lab TUI — thin controller over @helix-origin-dev/helix-tui's
+ * `runThreePaneApp()`. Terminal lifecycle (alternate screen, raw mode, escape
+ * coalescing, resize, polling ticks, suspend/resume) lives in the shared engine;
+ * this module owns only status probes, `scripts/vm.mjs` child processes, and
+ * xplat-lab keybindings.
  */
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { runThreePaneApp } from '@helix-origin-dev/helix-tui';
 
 import {
   DEFAULT_BACKEND,
   DEFAULT_INSTANCE,
-  IMAGES,
   INSTANCES,
   imageFile,
   instanceDir,
 } from '../config.mjs';
+import { killTree, pidAlive, resolveBinary } from '../platform.mjs';
+import { isPortOpen } from '../util.mjs';
+import { resolveAndroidTool } from '../backends/android.mjs';
 import {
   ACTIONS,
   appendOutput,
@@ -36,7 +36,6 @@ import {
   toggleBackend,
 } from './state.mjs';
 import { renderFrame } from './render.mjs';
-import { decodeKeys } from './keys.mjs';
 import { t } from '../i18n/index.mjs';
 
 export function startTui(vmScript) {
@@ -48,34 +47,21 @@ export function startTui(vmScript) {
   });
   st = appendOutput(st, [t('banner-line'), t('banner-help')]);
 
-  const out = process.stdout;
   let child = null;
   let remainder = '';
-  let redrawTimer = null;
-  let partialTimer = null;
-  let keyBuf = '';
-
-  // ── terminal lifecycle ──────────────────────────────────────────────────
-
-  function enter() {
-    out.write('\x1b[?1049h\x1b[?25l'); // alternate screen, cursor hidden
-  }
-
-  function restore() {
-    out.write('\x1b[?25h\x1b[?1049l'); // cursor back, leave alternate screen
-    out.write('\x1b[0m');
-  }
-
-  function draw() {
-    out.write('\x1b[H' + renderFrame(st, out.columns || 80, out.rows || 24, t) + '\x1b[J');
-  }
+  let ctrl = null;
 
   function scheduleDraw() {
-    if (redrawTimer) return;
-    redrawTimer = setTimeout(() => {
-      redrawTimer = null;
-      draw();
-    }, 16);
+    ctrl?.scheduleDraw();
+  }
+
+  function cancelChild() {
+    if (!child) return false;
+    killTree(child.pid);
+    st = appendOutput(st, [t('flash-cancelled')]);
+    st = setFlash(st, '');
+    scheduleDraw();
+    return true;
   }
 
   function quit() {
@@ -84,43 +70,66 @@ export function startTui(vmScript) {
       scheduleDraw();
       return;
     }
-    restore();
-    process.exit(0);
+    ctrl?.exit(0);
   }
 
   // ── status probing (in-process; no child per poll) ──────────────────────
 
-  function isPortOpen(port) {
-    return new Promise((resolve) => {
-      const socket = net.connect({ port, host: '127.0.0.1' });
-      const done = (value) => {
-        socket.destroy();
-        resolve(value);
-      };
-      socket.once('connect', () => done(true));
-      socket.once('error', () => done(false));
-      socket.setTimeout(1500, () => done(false));
-    });
-  }
-
   function probe() {
     const inst = INSTANCES[st.instance];
     const cached = fs.existsSync(imageFile(inst.image));
-    let pid = null;
-    try {
-      const s = JSON.parse(
-        fs.readFileSync(path.join(instanceDir(st.instance), 'vm-state.json'), 'utf8')
-      );
-      pid = s.qemuPid ?? null;
-    } catch {
-      // No state file — not started.
+    const dir = instanceDir(st.instance);
+
+    if (st.backend === 'android') {
+      let pid = null;
+      try {
+        const s = JSON.parse(fs.readFileSync(path.join(dir, 'avd-state.json'), 'utf8'));
+        pid = s.emulatorPid ?? null;
+      } catch {
+        // No state file — not started.
+      }
+      const alive = Boolean(pid && pidAlive(pid));
+      st = setStatus(st, {
+        image: cached ? 'cached' : 'missing',
+        ssh: 'unknown',
+        pid: alive ? pid : null,
+        state: alive ? 'running' : 'stopped',
+      });
+      scheduleDraw();
+      const adb = resolveAndroidTool('adb');
+      const serial = `emulator-${inst.adbPort}`;
+      const res = spawn(adb, ['-s', serial, 'get-state'], {
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      let buf = '';
+      res.stdout?.on('data', (d) => {
+        buf += d.toString();
+      });
+      res.on('exit', (code) => {
+        const up = code === 0 && buf.trim() === 'device';
+        st = setStatus(st, {
+          state: up || alive ? 'running' : 'stopped',
+          ssh: up ? 'reachable' : 'unreachable',
+        });
+        scheduleDraw();
+      });
+      res.on('error', () => {
+        st = setStatus(st, { ssh: 'unknown', state: alive ? 'running' : 'unknown' });
+        scheduleDraw();
+      });
+      return;
     }
 
     if (st.backend !== 'qemu') {
-      // Container backends (docker/podman): liveness via engine inspect.
-      st = setStatus(st, { image: cached ? 'cached' : 'missing', ssh: 'unknown', pid: null, state: 'unknown' });
+      st = setStatus(st, {
+        image: cached ? 'cached' : 'missing',
+        ssh: 'unknown',
+        pid: null,
+        state: 'unknown',
+      });
       scheduleDraw();
-      const res = spawn(st.backend, ['inspect', '-f', '{{.State.Running}}', inst.name], {
+      const bin = resolveBinary(st.backend) ?? st.backend;
+      const res = spawn(bin, ['inspect', '-f', '{{.State.Running}}', inst.name], {
         stdio: ['ignore', 'pipe', 'ignore'],
       });
       let buf = '';
@@ -138,11 +147,18 @@ export function startTui(vmScript) {
       return;
     }
 
-    const running = Boolean(pid);
+    let pid = null;
+    try {
+      const s = JSON.parse(fs.readFileSync(path.join(dir, 'vm-state.json'), 'utf8'));
+      pid = s.qemuPid ?? null;
+    } catch {
+      // No state file — not started.
+    }
+    const running = Boolean(pid && pidAlive(pid));
     st = setStatus(st, {
       image: cached ? 'cached' : 'missing',
       state: running ? 'running' : 'stopped',
-      pid,
+      pid: running ? pid : null,
       ssh: 'unknown',
     });
     scheduleDraw();
@@ -161,7 +177,7 @@ export function startTui(vmScript) {
     st = setBusy(st, true);
     st = setFlash(st, '');
     remainder = '';
-    if (opts.suspend) restore();
+    if (opts.suspend) ctrl?.suspend();
 
     const c = spawn(
       process.execPath,
@@ -190,17 +206,17 @@ export function startTui(vmScript) {
       const tail = remainder.trim() ? [remainder.trim()] : [];
       remainder = '';
       st = appendOutput(st, [...tail, t('done-exit', { code: code ?? 1 })]);
-      if (opts.suspend) enter();
+      if (opts.suspend) ctrl?.resume();
       probe();
-      draw();
+      ctrl?.draw();
     };
     c.on('exit', (code) => finish(code));
     c.on('error', (err) => {
       child = null;
       st = setBusy(st, false);
       st = appendOutput(st, [t('spawn-failed', { error: err.message })]);
-      if (opts.suspend) enter();
-      draw();
+      if (opts.suspend) ctrl?.resume();
+      ctrl?.draw();
     });
   }
 
@@ -211,6 +227,10 @@ export function startTui(vmScript) {
         return ['fetch', inst.image];
       case 'run':
         return ['run', 'bash', '-lc', value];
+      case 'screenshot':
+        return ['screenshot', value];
+      case 'doctor':
+        return ['doctor'];
       case 'shell':
         return ['ssh'];
       default:
@@ -234,13 +254,26 @@ export function startTui(vmScript) {
       scheduleDraw();
       return;
     }
+    if (id === 'screenshot') {
+      st = setPrompt(st, {
+        kind: 'screenshot',
+        labelId: 'prompt-screenshot-label',
+        value: path.join(instanceDir(st.instance), 'snapshot.png'),
+      });
+      scheduleDraw();
+      return;
+    }
     runChild(childArgsFor(id), { suspend: id === 'shell' });
   }
 
   // ── key handling ───────────────────────────────────────────────────────
 
   function handleKey(ev) {
-    if (ev.type === 'ctrl-c') return quit();
+    if (ev.type === 'ctrl-c') {
+      if (cancelChild()) return;
+      quit();
+      return;
+    }
 
     if (st.prompt) {
       const kind = st.prompt.kind;
@@ -248,11 +281,13 @@ export function startTui(vmScript) {
       st = next;
       if (submit !== null) {
         if (kind === 'run' && submit.trim()) runChild(childArgsFor('run', submit.trim()));
+        if (kind === 'screenshot' && submit.trim()) {
+          runChild(childArgsFor('screenshot', submit.trim()));
+        }
         if (kind === 'confirm-reset' && /^y(es)?$/i.test(submit.trim())) {
           runChild(childArgsFor('reset'));
         }
       }
-      scheduleDraw();
       return;
     }
 
@@ -265,11 +300,11 @@ export function startTui(vmScript) {
         break;
       case 'left':
       case 'tab':
-        st = switchInstance(st, ev.type === 'left' ? -1 : 1);
+        st = switchInstance(st, ev.type === 'left' ? -1 : 1, INSTANCES);
         probe();
         break;
       case 'right':
-        st = switchInstance(st, 1);
+        st = switchInstance(st, 1, INSTANCES);
         probe();
         break;
       case 'pageup':
@@ -288,10 +323,14 @@ export function startTui(vmScript) {
         execute(ACTIONS[st.cursor].id);
         break;
       case 'escape':
+        if (cancelChild()) return;
         quit();
-        break;
+        return;
       case 'char':
-        if (ev.value === 'q' || ev.value === 'Q') return quit();
+        if (ev.value === 'q' || ev.value === 'Q') {
+          quit();
+          return;
+        }
         if (ev.value === 'r' || ev.value === 'R') {
           probe();
           break;
@@ -301,8 +340,9 @@ export function startTui(vmScript) {
           probe();
           break;
         }
-        if (ev.value >= '1' && ev.value <= '9') {
-          const idx = ACTIONS.findIndex((a) => a.key === ev.value);
+        {
+          const key = ev.value.toLowerCase();
+          const idx = ACTIONS.findIndex((a) => a.key === key);
           if (idx !== -1) {
             st = setCursor(st, idx);
             execute(ACTIONS[idx].id);
@@ -312,38 +352,12 @@ export function startTui(vmScript) {
       default:
         break;
     }
-    scheduleDraw();
   }
 
-  // ── wiring ─────────────────────────────────────────────────────────────
-
-  const onSigint = () => quit();
-
-  out.on('resize', scheduleDraw);
-  process.on('SIGINT', onSigint);
-
-  process.stdin.setEncoding('utf8');
-  if (process.stdin.isTTY) process.stdin.setRawMode(true);
-  process.stdin.resume();
-  process.stdin.on('data', (chunk) => {
-    keyBuf += chunk.toString();
-    const { events, rest } = decodeKeys(keyBuf);
-    keyBuf = rest;
-    for (const ev of events) handleKey(ev);
-    if (keyBuf) {
-      clearTimeout(partialTimer);
-      partialTimer = setTimeout(() => {
-        const flushed = decodeKeys(keyBuf, true);
-        keyBuf = flushed.rest;
-        for (const ev of flushed.events) handleKey(ev);
-        scheduleDraw();
-      }, 30);
-    }
-    scheduleDraw();
+  ctrl = runThreePaneApp({
+    render: (width, height) => renderFrame(st, width, height, t),
+    onKey: handleKey,
+    onTick: probe,
+    tickMs: 3000,
   });
-
-  setInterval(probe, 3000);
-  enter();
-  draw();
-  probe();
 }

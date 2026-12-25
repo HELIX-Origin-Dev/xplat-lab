@@ -13,14 +13,18 @@
  *   status     is it up?         stop     graceful shutdown
  *   reset      discard the instance state (re-provisions on next create)
  *   run        run a command inside it (--cwd <dir> supported)
+ *   cp|copy    copy files between host and guest (guest:<path>)
  *   ssh        interactive shell
+ *   screenshot capture headless PNG snapshot
+ *   doctor     inspect host OS, hypervisor, and backend tools
  *   serve      internal: the cloud-init seed server (spawned by start)
  */
 import path from 'node:path';
 
-import { DEFAULT_BACKEND, DEFAULT_INSTANCE, INSTANCES } from './config.mjs';
+import { DEFAULT_INSTANCE, INSTANCES } from './config.mjs';
 import { fetchImage, listImages } from './images.mjs';
 import { createBackend } from './backends/index.mjs';
+import { runDoctor } from './doctor.mjs';
 import { t } from './i18n/index.mjs';
 
 export async function main(argv, entryScript) {
@@ -76,6 +80,22 @@ export async function main(argv, entryScript) {
     case 'run': {
       const backend = createBackend(instanceName, backendName, entryScript);
       return backend.run(args);
+    }
+
+    case 'doctor': {
+      const jsonIdx = args.indexOf('--json');
+      const json = jsonIdx !== -1;
+      if (json) args.splice(jsonIdx, 1);
+      return runDoctor({ json });
+    }
+
+    case 'cp':
+    case 'copy': {
+      if (args.length < 2) {
+        throw new Error('usage: cp <local> guest:<remote>  OR  cp guest:<remote> <local>');
+      }
+      const backend = createBackend(instanceName, backendName, entryScript);
+      return backend.copy(args[0], args[1]);
     }
 
     case 'ssh': {

@@ -22,7 +22,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { t } from '../i18n/index.mjs';
-import { remoteCommand } from '../util.mjs';
+import { resolveBinary } from '../platform.mjs';
+import { parseCopySpec, remoteCommand } from '../util.mjs';
 import { buildLinuxVisualScript, extractBase64Png } from '../visual.mjs';
 
 const CONTAINER_IMAGES = {
@@ -44,12 +45,21 @@ export function buildContainerBackend(instance, dir, engine = 'docker') {
     process.exit(1);
   };
 
+  const engineBin = () => resolveBinary(engine);
+  const requireEngine = () => {
+    const bin = engineBin();
+    if (!bin) die(`${engine} not found on PATH or standard install locations.`);
+    return bin;
+  };
+
   const docker = (args, opts = {}) =>
-    spawnSync(engine, args, { stdio: 'inherit', timeout: 600_000, ...opts });
+    spawnSync(requireEngine(), args, { stdio: 'inherit', timeout: 600_000, ...opts });
 
   const running = () => {
+    const bin = engineBin();
+    if (!bin) return false;
     const res = spawnSync(
-      engine,
+      bin,
       ['inspect', '-f', '{{.State.Running}}', container],
       { encoding: 'utf8' }
     );
@@ -65,7 +75,8 @@ export function buildContainerBackend(instance, dir, engine = 'docker') {
       if (!image) die(t('docker-no-image', { image: instance.image }));
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-      const exists = spawnSync(engine, ['inspect', container], { stdio: 'ignore' }).status === 0;
+      const bin = requireEngine();
+      const exists = spawnSync(bin, ['inspect', container], { stdio: 'ignore' }).status === 0;
       if (exists) {
         log(t('docker-exists', { container }));
         return;
@@ -97,7 +108,7 @@ export function buildContainerBackend(instance, dir, engine = 'docker') {
       log(t('docker-provisioning'));
       docker([
         'exec', container, 'bash', '-lc',
-        'command -v node >/dev/null 2>&1 || { command -v apt-get >/dev/null 2>&1 && apt-get update -qq && apt-get install -y -qq nodejs npm; } || { command -v dnf >/dev/null 2>&1 && dnf install -y -q nodejs npm; }',
+        'command -v node >/dev/null 2>&1 || { command -v apt-get >/dev/null 2>&1 && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Check-Date=false update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm; } || { command -v dnf >/dev/null 2>&1 && dnf install -y -q nodejs npm; }',
       ]);
     },
 
@@ -158,6 +169,15 @@ export function buildContainerBackend(instance, dir, engine = 'docker') {
       return docker(['exec', '-it', container, 'bash', '-l']).status ?? 1;
     },
 
+    copy(src, dst) {
+      const { direction, hostPath, guestPath } = parseCopySpec(src, dst);
+      const args =
+        direction === 'to-guest'
+          ? ['cp', hostPath, `${container}:${guestPath}`]
+          : ['cp', `${container}:${guestPath}`, hostPath];
+      return docker(args).status ?? 1;
+    },
+
     async screenshot(outPath, opts = {}) {
       if (!running()) die(t('docker-not-running'));
       fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
@@ -167,7 +187,7 @@ export function buildContainerBackend(instance, dir, engine = 'docker') {
         geometry: opts.geometry,
         delaySec: opts.delaySec,
       });
-      const res = spawnSync(engine, ['exec', container, 'bash', '-lc', script], {
+      const res = spawnSync(requireEngine(), ['exec', container, 'bash', '-lc', script], {
         encoding: 'utf8',
         maxBuffer: 32 * 1024 * 1024,
         timeout: 300_000,

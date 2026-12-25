@@ -1,0 +1,5 @@
+Canonical source: https://github.com/HELIX-Origin-Dev/HELIX-TUI (directory: node/)
+Package: @helix-origin-dev/helix-tui (0.1.0)
+
+This vendored copy is byte-synced from the canonical HELIX-TUI Node.js package so this repository stays self-contained in CI until @helix-origin-dev/helix-tui is published to GitHub Packages.
+Land all engine fixes canonically in HELIX-TUI first, then re-sync here. Once published, replace `"file:./vendor/helix-tui"` in package.json with the registry version range.

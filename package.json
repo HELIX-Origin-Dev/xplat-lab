@@ -1,19 +1,25 @@
 {
   "name": "xplat-lab",
   "version": "0.3.0",
-  "description": "Fetchable, checksum-verified Linux test environments — QEMU VMs by default, containers on request.",
+  "description": "Fetchable, checksum-verified cross-platform test environments (Linux, Windows, Android) with headless visual snapshots, TUI, and native per-platform launchers.",
   "type": "module",
+  "bin": {
+    "xplat": "./bin/xplat"
+  },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "test": "node scripts/test.mjs",
     "vm": "node scripts/vm.mjs",
-    "tui": "node scripts/tui.mjs"
+    "tui": "node scripts/tui.mjs",
+    "doctor": "node scripts/vm.mjs doctor",
+    "format:md": "node scripts/format-md.mjs"
   },
   "license": "MIT",
   "dependencies": {
     "@fluent/bundle": "^0.19.1",
-    "@fluent/langneg": "^0.7.0"
+    "@fluent/langneg": "^0.7.0",
+    "@helix-origin-dev/helix-tui": "file:./vendor/helix-tui"
   }
 }

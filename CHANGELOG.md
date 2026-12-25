@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Per-OS native platform layer (`src/platform/{linux,macos,windows}.mjs`):** isolates host binary discovery, hypervisor probes (`/dev/kvm` access check on Linux, `sysctl kern.hv_support` on macOS, WHPX probe on Windows), machine defaults, container engine preferences, and process-tree kills behind `src/platform.mjs`.
+- **Native per-platform launchers (`bin/`):** added `bin/xplat` (POSIX Bash for Linux & macOS with Homebrew PATH handling), `bin/xplat.ps1` (Windows PowerShell 5.1 & 7+ with native QEMU discovery), and `bin/xplat.cmd` (Windows CMD wrapper), plus `"bin": { "xplat": "./bin/xplat" }` in `package.json`.
+- **`doctor` command & TUI action (`d`):** inspects host OS/arch, RAM, CPUs, hypervisor availability, resolved tool paths, and configured roots, with `--json` output.
+- **`cp` / `copy` command:** unified host ↔ guest file transfer (`scp` for QEMU, `docker/podman cp` for containers, `adb push/pull` for Android) using `guest:<path>` or `:<path>` syntax.
+- **TUI upgrades:** adopted the shared `@helix-origin-dev/helix-tui` package (vendored byte-identically under `vendor/helix-tui/` until registry publication) in place of the hand-rolled terminal engine; added `Screenshot` (`0`) and `Doctor` (`d`) actions, added `android` to the backend cycle with automatic backend switching for Android instances, added async Android `adb get-state` probing, and fixed `Esc` / `Ctrl-C` during active jobs to cancel the running child process via `killTree()`.
+- **`format:md` npm script:** exposes `scripts/format-md.mjs` from `package.json`.
+
+### Changed
+
+- **QEMU backend:** fixed `create()` failing on Linux/macOS when `qemuDir` is `null` by resolving binaries through `resolveBinary()`; added automatic `/dev/kvm` fallback to `tcg` (with `-cpu qemu64` on `x86_64`); added stale-PID detection and duplicate-boot refusal; added Windows `shutdown /s /t 0` and QMP `system_powerdown` fallback in `stop()`; tightened `wait()` polling to 2s once the SSH port opens; and added SSH keepalives (`ServerAliveInterval=15`).
+- **Container & Android backends:** resolved executables via `resolveBinary()`, added `Acquire::Check-Valid-Until=false` / `Acquire::Check-Date=false` and `DEBIAN_FRONTEND=noninteractive` during container apt provisioning, and cleaned stale Android `avd-state.json` entries.
+- **Shared utilities:** extracted `isPortOpen` and `parseCopySpec` into `src/util.mjs` and extracted `qmpCommand` in `src/visual.mjs`.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
