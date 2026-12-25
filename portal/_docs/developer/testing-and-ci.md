@@ -8,16 +8,9 @@ weight: 9
 
 ## The rule
 
-**Every suite run is dual-platform.** `node scripts/test.mjs` on Windows
-is only half the gate; the same unmodified suite runs in a real Linux
-guest (ext4 semantics, POSIX paths, GNU userland) before a section is
-called done. A Windows-only green run never closes work — real-Linux
-runs have caught bugs Windows structurally cannot see (a test silently
-skipping itself on Linux, plural grammar, path separators).
+**Every suite run is dual-platform.** `node scripts/test.mjs` on Windows is only half the gate; the same unmodified suite runs in a real Linux guest (ext4 semantics, POSIX paths, GNU userland) before a section is called done. A Windows-only green run never closes work — real-Linux runs have caught bugs Windows structurally cannot see (a test silently skipping itself on Linux, plural grammar, path separators).
 
-Hosted macOS runners are not consumed by the org test gate: the CI
-matrix runs on `windows-latest` and `ubuntu-latest` under the `node`
-profile. Full gate: **Windows + Linux locally, Windows + Linux in CI.**
+Hosted macOS runners are not consumed by the org test gate: the CI matrix runs on `windows-latest` and `ubuntu-latest` under the `node` profile. Full gate: **Windows + Linux locally, Windows + Linux in CI.**
 
 ## The unit suite
 
@@ -25,22 +18,15 @@ profile. Full gate: **Windows + Linux locally, Windows + Linux in CI.**
 node scripts/test.mjs
 ```
 
-Dependency-free `node:test` over the pure core (`tests/unit/*.test.mjs`,
-auto-discovered). What it pins down:
+Dependency-free `node:test` over the pure core (`tests/unit/*.test.mjs`, auto-discovered). What it pins down:
 
-- catalog/instance invariants (unique ports, pattern uniqueness, cache
-  paths outside the repo);
-- checksum hashing against known-answer vectors for both SHA-256 and
-  SHA-512 listings;
-- locale resolution order, normalization, per-message fallback, CLDR
-  plural categories, shipped-catalog parity;
-- TUI key decoding (including split escape sequences), state
-  transitions, prompts, output ring buffer, exact frame geometry;
+- catalog/instance invariants (unique ports, pattern uniqueness, cache paths outside the repo);
+- checksum hashing against known-answer vectors for both SHA-256 and SHA-512 listings;
+- locale resolution order, normalization, per-message fallback, CLDR plural categories, shipped-catalog parity;
+- TUI key decoding (including split escape sequences), state transitions, prompts, output ring buffer, exact frame geometry;
 - remote-command quoting (POSIX-safe for every metacharacter class).
 
-Add tests beside the module they pin; shared fixtures live in
-`tests/fixtures/` (i18n catalogs). A new test file needs no registration —
-the runner discovers `*.test.mjs` in `tests/unit/`.
+Add tests beside the module they pin; shared fixtures live in `tests/fixtures/` (i18n catalogs). A new test file needs no registration — the runner discovers `*.test.mjs` in `tests/unit/`.
 
 ## The Linux leg (local)
 
@@ -53,15 +39,11 @@ On a Windows dev host, the second leg runs in an on-demand Linux VM:
    `node scripts/test.mjs`.
 4. Stop the VM. VMs are on-demand — never leave them running.
 
-Using xplat-lab itself for this leg is fine and encouraged once the host
-lifecycle is proven (it dogfoods the tool), but the canonical gate VM is
-whatever harness your organisation standardises on; the requirement is
-*real Linux*, not a specific harness.
+Using xplat-lab itself for this leg is fine and encouraged once the host lifecycle is proven (it dogfoods the tool), but the canonical gate VM is whatever harness your organisation standardises on; the requirement is *real Linux*, not a specific harness.
 
 ## CI (Windows + Linux matrix)
 
-`.github/workflows/ci.yml` is a thin trigger into the org test gate —
-the reusable `test-matrix` workflow in `HELIX-Origin-Dev/HELIX-Forge`:
+`.github/workflows/ci.yml` is a thin trigger into the org test gate — the reusable `test-matrix` workflow in `HELIX-Origin-Dev/HELIX-Forge`:
 
 ```yaml
 jobs:
@@ -74,21 +56,16 @@ jobs:
     secrets: inherit
 ```
 
-The reusable workflow checks out the target repo, installs with
-`npm ci`, and runs the gate command on `windows-latest` and
-`ubuntu-latest`. Two details that bit once already:
+The reusable workflow checks out the target repo, installs with `npm ci`, and runs the gate command on `windows-latest` and `ubuntu-latest`. Two details that bit once already:
 
-- Cross-repo reusable workflows need an explicit `@ref` (`@main`) or
-  GitHub rejects the caller at startup.
-- Action refs must be real majors (`@v7`), not `@latest` — `@latest`
-  does not resolve.
+- Cross-repo reusable workflows need an explicit `@ref` (`@main`) or GitHub rejects the caller at startup.
+- Action refs must be real majors (`@v7`), not `@latest` — `@latest` does not resolve.
 
 CI runs the **unit suite only** (see the nesting rule below).
 
 ## Host lifecycle smoke (host-only)
 
-Lifecycle changes (backends, config, images) need one real end-to-end
-pass **on the host**:
+Lifecycle changes (backends, config, images) need one real end-to-end pass **on the host**:
 
 ```
 node scripts/vm.mjs fetch ubuntu-24.04   # checksum-verified
@@ -100,30 +77,16 @@ node scripts/vm.mjs stop
 node scripts/vm.mjs reset                # leave a clean slate
 ```
 
-This caught three real bugs before first release: `create` invoking
-`ssh-keygen` before the instance directory existed, the seed server being
-spawned with the instance *name* instead of its *key* (guest waits
-forever for cloud-init data), and the seed process exiting as soon as
-its launcher returned. The `wait` implementation now fails loudly on
-seed-server death for exactly this reason.
+This caught three real bugs before first release: `create` invoking `ssh-keygen` before the instance directory existed, the seed server being spawned with the instance *name* instead of its *key* (guest waits forever for cloud-init data), and the seed process exiting as soon as its launcher returned. The `wait` implementation now fails loudly on seed-server death for exactly this reason.
 
 ## The no-nested-virtualization rule
 
-**VM lifecycle checks run on hosts only — never inside another VM.**
-No VM-in-VM locally, and no hypervisor-spawning tests in CI runners:
-nested virtualization is slow, flaky, and proves little. CI therefore
-runs the unit suite only; anything that boots a guest belongs to the
-host smoke above. The same spirit applies to containers that would
-spawn hypervisors — keep CI to the pure suite.
+**VM lifecycle checks run on hosts only — never inside another VM.** No VM-in-VM locally, and no hypervisor-spawning tests in CI runners: nested virtualization is slow, flaky, and proves little. CI therefore runs the unit suite only; anything that boots a guest belongs to the host smoke above. The same spirit applies to containers that would spawn hypervisors — keep CI to the pure suite.
 
 ## When a test fails on exactly one platform
 
-Treat it as a finding about the platform layer, not noise to retry
-away:
+Treat it as a finding about the platform layer, not noise to retry away:
 
-- Path separators (`path.join` semantics differ), case sensitivity of
-  filenames, line-ending defaults — the usual suspects.
+- Path separators (`path.join` semantics differ), case sensitivity of filenames, line-ending defaults — the usual suspects.
 - Locale/ICU differences (plural categories, negotiation results).
-- Tool availability (readers, shells) — probe and skip **visibly**
-  (`ctx.skip` with a reason), never a silent early return; a test that
-  can quietly decline is a test that lies on some platform.
+- Tool availability (readers, shells) — probe and skip **visibly** (`ctx.skip` with a reason), never a silent early return; a test that can quietly decline is a test that lies on some platform.

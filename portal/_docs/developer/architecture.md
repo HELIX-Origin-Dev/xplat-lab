@@ -6,8 +6,7 @@ category: "Developer"
 weight: 7
 ---
 
-XPlat Lab is deliberately small: two external dependencies (Fluent), a
-pure core, and thin impure edges. This page is the map.
+XPlat Lab is deliberately small: two external dependencies (Fluent), a pure core, and thin impure edges. This page is the map.
 
 ```mermaid
 flowchart TD
@@ -48,35 +47,12 @@ flowchart TD
 
 ## Invariants worth preserving
 
-- **Pure core, impure edges.** Everything under `src/tui/` except
-  `app.mjs` is pure and unit-tested without a terminal. The backends are
-  the impure edge for lifecycle; their *decisions* (paths, ports, flags)
-  live in config/data, their *effects* in subprocess calls with argv
-  arrays — never shell strings (`shell: true` is banned by convention;
-  host shells disagree and orphan grandchildren).
-- **One execution path.** The TUI spawns `scripts/vm.mjs` for every
-  action; there is no second implementation of lifecycle logic in the UI.
-  The CLI is likewise the only caller of backends (plus the internal
-  `serve` child, which re-enters through the same CLI).
-- **Nothing machine-specific in tracked files.** Roots resolve from env →
-  `xplat.local.json` (gitignored) → `~/.xplat` defaults. Tests pin that
-  cache paths resolve outside the repository.
-- **Backend contract.** Every backend implements
-  `create/start/wait/status/stop/reset/run(argv)/ssh()` and reports
-  through localized messages. `index.mjs` is the only importer of
-  concrete backends.
-- **Verification before use.** Images are hashed against distro-published
-  listings before first boot; instance disks are overlays on pristine
-  images, so `reset` is always a clean reproach.
-- **Fail loud, fail early.** Startup checks liveness of *both* QEMU and
-  the seed server within seconds; `wait` re-checks seed liveness (a dead
-  seed server means provisioning can never happen) and suppresses
-  expected SSH banner noise, surfacing only the last real error on
-  timeout. Silent hangs are treated as bugs — this codebase has caught
-  three (missing instance-dir creation before `ssh-keygen`, seed spawned
-  with the instance *name* instead of its *key*, seed process exiting
-  when its launcher returned) precisely because they presented as
-  minutes of unexplained waiting.
+- **Pure core, impure edges.** Everything under `src/tui/` except `app.mjs` is pure and unit-tested without a terminal. The backends are the impure edge for lifecycle; their *decisions* (paths, ports, flags) live in config/data, their *effects* in subprocess calls with argv arrays — never shell strings (`shell: true` is banned by convention; host shells disagree and orphan grandchildren).
+- **One execution path.** The TUI spawns `scripts/vm.mjs` for every action; there is no second implementation of lifecycle logic in the UI. The CLI is likewise the only caller of backends (plus the internal `serve` child, which re-enters through the same CLI).
+- **Nothing machine-specific in tracked files.** Roots resolve from env → `xplat.local.json` (gitignored) → `~/.xplat` defaults. Tests pin that cache paths resolve outside the repository.
+- **Backend contract.** Every backend implements `create/start/wait/status/stop/reset/run(argv)/ssh()` and reports through localized messages. `index.mjs` is the only importer of concrete backends.
+- **Verification before use.** Images are hashed against distro-published listings before first boot; instance disks are overlays on pristine images, so `reset` is always a clean reproach.
+- **Fail loud, fail early.** Startup checks liveness of *both* QEMU and the seed server within seconds; `wait` re-checks seed liveness (a dead seed server means provisioning can never happen) and suppresses expected SSH banner noise, surfacing only the last real error on timeout. Silent hangs are treated as bugs — this codebase has caught three (missing instance-dir creation before `ssh-keygen`, seed spawned with the instance *name* instead of its *key*, seed process exiting when its launcher returned) precisely because they presented as minutes of unexplained waiting.
 
 ## Data flow: a lifecycle command
 
@@ -84,35 +60,22 @@ flowchart TD
 
 1. `cli.mjs` resolves `--instance` → profile + dir, `--backend` → factory.
 2. `qemu.mjs` ensures the instance dir exists, spawns itself via the CLI
-   entry as detached `serve --instance <key>` (seed HTTP server on the
-   instance seed port, loopback only), then spawns QEMU detached with
-   serial → `boot.log` file chardev and stdio inherited for QEMU's own
-   startup errors.
+   entry as detached `serve --instance <key>` (seed HTTP server on the instance seed port, loopback only), then spawns QEMU detached with serial → `boot.log` file chardev and stdio inherited for QEMU's own startup errors.
 3. After 2 s both PIDs are probed; state is written to `vm-state.json`.
 4. The guest reads its SMBIOS serial (`ds=nocloud;s=http://10.0.2.2:<seedPort>/`),
-   fetches user-data/meta-data, provisions (user `dev`, key, swap, Node),
-   and starts sshd.
+   fetches user-data/meta-data, provisions (user `dev`, key, swap, Node), and starts sshd.
 5. `wait` probes with real SSH sessions until one authenticates.
 
-`fetch` flow: listing → expected hash → cached-file hash (repair path) or
-download → post-download hash → abort-and-delete on mismatch. See
-[Images & Instances](/user/images-and-instances/#fetch-and-verification-lifecycle).
+`fetch` flow: listing → expected hash → cached-file hash (repair path) or download → post-download hash → abort-and-delete on mismatch. See [Images & Instances](/user/images-and-instances/#fetch-and-verification-lifecycle).
 
 ## Security posture
 
-- Everything binds to **loopback** (`127.0.0.1`): SSH hostfwd, seed
-  server. Nothing is exposed to the LAN.
-- Per-instance SSH keys and `known_hosts`; the private key never leaves
-  the instance directory.
-- Remote commands are quoted for the guest's POSIX shell
-  (`src/util.mjs`): bare only for `[A-Za-z0-9_./:=@%+-]`, single-quoted
-  otherwise — the suite pins metacharacter handling.
-- Checksums come from the distros' own HTTPS release infrastructure;
-  downloads use `curl -fsSL --retry 3` against catalog URLs only.
+- Everything binds to **loopback** (`127.0.0.1`): SSH hostfwd, seed server. Nothing is exposed to the LAN.
+- Per-instance SSH keys and `known_hosts`; the private key never leaves the instance directory.
+- Remote commands are quoted for the guest's POSIX shell (`src/util.mjs`): bare only for `[A-Za-z0-9_./:=@%+-]`, single-quoted otherwise — the suite pins metacharacter handling.
+- Checksums come from the distros' own HTTPS release infrastructure; downloads use `curl -fsSL --retry 3` against catalog URLs only.
 
 ## Where to look next
 
-- [Extending](/developer/extending/) — adding images, instances,
-  backends, locales, TUI actions.
-- [Testing & CI](/developer/testing-and-ci/) — the dual-platform gate and how to run
-  the Linux leg.
+- [Extending](/developer/extending/) — adding images, instances, backends, locales, TUI actions.
+- [Testing & CI](/developer/testing-and-ci/) — the dual-platform gate and how to run the Linux leg.

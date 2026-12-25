@@ -13,39 +13,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38bdf8?style=plastic&amp;labelColor=090b12" alt="License: MIT" height="22" /></a>
 </p>
 
-**Fetchable, checksum-verified Linux test environments that run from any
-command line** — QEMU virtual machines by default, containers (Docker or
-Podman) on request.
+**Fetchable, checksum-verified Linux test environments that run from any command line** — QEMU virtual machines by default, containers (Docker or Podman) on request.
 
-xplat-lab gives you named, repeatable Ubuntu, Debian, and Fedora
-environments for
-testing software where it will actually run. Images are downloaded on demand
-and checked against the distro's own published checksums; the tool itself is
-a small set of dependency-light Node.js scripts.
+xplat-lab gives you named, repeatable Ubuntu, Debian, and Fedora environments for testing software where it will actually run. Images are downloaded on demand and checked against the distro's own published checksums; the tool itself is a small set of dependency-light Node.js scripts.
 
-- **Nothing huge in the repository.** Cloud images are fetched and verified
-  at first use; instance state lives outside the source tree.
-- **QEMU by default** — a real VM with a real kernel and a real block
-  filesystem: ground truth for filename semantics, packaging and kernel
-  behaviour. **Docker or Podman on request** — the same commands, far lighter, for
-  quick iteration.
-- **Named instances** — `ubuntu`, `debian`, `fedora`, and arm64 variants:
-  each instance is
-  independent, so a two-VM setup is just two names.
-- **One command surface.** `fetch`, `create`, `start`, `run`, `ssh`, `stop`,
-  `reset` — the same verbs whatever the backend.
-- **A three-pane TUI** — `node scripts/tui.mjs` opens a live control surface:
-  actions left, DETAILS & STATUS right, streaming CONSOLE below.
-- **Speaks your language** — the interface follows your system locale
-  (English, German, French, Spanish, Brazilian Portuguese, Japanese,
-  Simplified Chinese, Russian), with per-message fallback to English.
+- **Nothing huge in the repository.** Cloud images are fetched and verified at first use; instance state lives outside the source tree.
+- **QEMU by default** — a real VM with a real kernel and a real block filesystem: ground truth for filename semantics, packaging and kernel behaviour. **Docker or Podman on request** — the same commands, far lighter, for quick iteration.
+- **Named instances** — `ubuntu`, `debian`, `fedora`, and arm64 variants: each instance is independent, so a two-VM setup is just two names.
+- **One command surface.** `fetch`, `create`, `start`, `run`, `ssh`, `stop`, `reset` — the same verbs whatever the backend.
+- **A three-pane TUI** — `node scripts/tui.mjs` opens a live control surface: actions left, DETAILS & STATUS right, streaming CONSOLE below.
+- **Speaks your language** — the interface follows your system locale (English, German, French, Spanish, Brazilian Portuguese, Japanese, Simplified Chinese, Russian), with per-message fallback to English.
 
 ![XPlat Lab TUI — three-pane layout](portal/assets/img/tui-preview.png)
 ## Quick start
 
-Requirements: Node.js 20+, one backend (QEMU, Docker, or Podman), OpenSSH
-and curl; on Linux/macOS hosts the same commands work with KVM/HVF —
-see [the docs](https://xplat-lab.helix-origin.club/) for details.
+Requirements: Node.js 20+, one backend (QEMU, Docker, or Podman), OpenSSH and curl; on Linux/macOS hosts the same commands work with KVM/HVF — see [the docs](https://xplat-lab.helix-origin.club/) for details.
 
 ```
 node scripts/vm.mjs fetch            # download + verify the images
@@ -64,11 +46,7 @@ node scripts/tui.mjs
 
 ## Documentation
 
-Full documentation lives at
-[**xplat-lab.helix-origin.club**](https://xplat-lab.helix-origin.club/) —
-getting started, the CLI reference, the TUI, images and instances, backends,
-localization, and the developer guides. The site is built from the `portal/`
-folder in this repository.
+Full documentation lives at [**xplat-lab.helix-origin.club**](https://xplat-lab.helix-origin.club/) — getting started, the CLI reference, the TUI, images and instances, backends, localization, and the developer guides. The site is built from the `portal/` folder in this repository.
 
 ## What it is for
 
@@ -83,10 +61,7 @@ folder in this repository.
 node scripts/test.mjs
 ```
 
-The unit suite is dependency-free (`node:test`) and covers the pure core:
-catalog shape, checksum parsing, quoting, key decoding, TUI state and frame
-geometry, and localization. VM lifecycle checks are run on hosts only — never
-boot a VM inside another VM.
+The unit suite is dependency-free (`node:test`) and covers the pure core: catalog shape, checksum parsing, quoting, key decoding, TUI state and frame geometry, and localization. VM lifecycle checks are run on hosts only — never boot a VM inside another VM.
 
 ## License
 

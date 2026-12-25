@@ -8,11 +8,7 @@ weight: 1
 
 ## Requirements
 
-- **Node.js 20 or newer.** The harness is plain Node.js with two runtime
-  dependencies (`@fluent/bundle`, `@fluent/langneg`); everything else is the
-  standard library. Your host Node version also decides which Node major is
-  installed inside QEMU guests, so suites run under the same toolchain on
-  both sides.
+- **Node.js 20 or newer.** The harness is plain Node.js with two runtime dependencies (`@fluent/bundle`, `@fluent/langneg`); everything else is the standard library. Your host Node version also decides which Node major is installed inside QEMU guests, so suites run under the same toolchain on both sides.
 - **One backend:**
   - **QEMU** (default) — `qemu-system-x86_64` and `qemu-img` on your `PATH`,
     or an explicit directory (see [Configuration](#configuration)). On
@@ -21,17 +17,10 @@ weight: 1
     your package manager.
   - **Docker** (optional) — Engine or compatible runtime, only if you want
     the container backend.
-- **OpenSSH client** (`ssh`, `ssh-keygen`) and **curl** — present by default
-  on Windows 10+, macOS, and every mainstream Linux distribution.
-- **Disk and RAM:** each cloud image is ~600 MB (cached once, verified on
-  every `fetch`); instance disks are sparse 20 GB overlays that only occupy
-  written blocks. A QEMU guest defaults to **1.5 GB RAM and 2 vCPUs** — fine
-  on small hosts, and the reason environments run on demand rather than
-  staying booted.
+- **OpenSSH client** (`ssh`, `ssh-keygen`) and **curl** — present by default on Windows 10+, macOS, and every mainstream Linux distribution.
+- **Disk and RAM:** each cloud image is ~600 MB (cached once, verified on every `fetch`); instance disks are sparse 20 GB overlays that only occupy written blocks. A QEMU guest defaults to **1.5 GB RAM and 2 vCPUs** — fine on small hosts, and the reason environments run on demand rather than staying booted.
 
-Host hardware acceleration matters for QEMU speed: WHPX on Windows, HVF on
-macOS, KVM on Linux. Without it QEMU falls back to emulation (slow but
-functional); see [Troubleshooting](/user/troubleshooting/).
+Host hardware acceleration matters for QEMU speed: WHPX on Windows, HVF on macOS, KVM on Linux. Without it QEMU falls back to emulation (slow but functional); see [Troubleshooting](/user/troubleshooting/).
 
 ## Install
 
@@ -41,8 +30,7 @@ cd xplat-lab
 npm install
 ```
 
-There is nothing to build and nothing to install globally. The three entry
-points are plain scripts:
+There is nothing to build and nothing to install globally. The three entry points are plain scripts:
 
 | Entry point | Purpose |
 | --- | --- |
@@ -57,8 +45,7 @@ All per-machine layout resolves in this order, per key (first hit wins):
 1. **Environment variables** — `XPLAT_QEMU_DIR`, `XPLAT_CACHE_DIR`,
    `XPLAT_INSTANCES_DIR`, and `XPLAT_CONFIG` (path to an override file).
 2. **`xplat.local.json`** beside the repository root (gitignored) — the
-   intended place for per-machine layout, e.g. keeping everything on a
-   second disk.
+   intended place for per-machine layout, e.g. keeping everything on a second disk.
 3. **Portable defaults** — `~/.xplat/cache` and `~/.xplat/instances`;
    QEMU found on `PATH`.
 
@@ -79,10 +66,7 @@ Example `xplat.local.json`:
 | `instancesDir` | `XPLAT_INSTANCES_DIR` | `~/.xplat/instances` | Parent of per-instance directories |
 | *(file path)* | `XPLAT_CONFIG` | `./xplat.local.json` | Alternate override file to read |
 
-Nothing machine-specific is ever tracked: the repository contains no
-absolute paths, and the defaults work anywhere. See
-[Images & Instances](/user/images-and-instances/) for what lives in the
-cache and instance directories.
+Nothing machine-specific is ever tracked: the repository contains no absolute paths, and the defaults work anywhere. See [Images & Instances](/user/images-and-instances/) for what lives in the cache and instance directories.
 
 ## Your first instance, step by step
 
@@ -98,36 +82,19 @@ node scripts/vm.mjs stop               # shut it down
 What happens at each step:
 
 1. **`fetch`** downloads the checksum listing from the distro's own release
-   infrastructure, then the image (first run only, ~600 MB). The file is
-   hashed and compared against the listing; a mismatch aborts and deletes
-   the download. Later runs re-fetch the (small) listing and re-verify the
-   cached file — and automatically repair it if it no longer matches.
-   Debian listings are SHA-512; Ubuntu's are SHA-256 — verification uses
-   whichever algorithm the listing's hash length dictates.
+   infrastructure, then the image (first run only, ~600 MB). The file is hashed and compared against the listing; a mismatch aborts and deletes the download. Later runs re-fetch the (small) listing and re-verify the cached file — and automatically repair it if it no longer matches. Debian listings are SHA-512; Ubuntu's are SHA-256 — verification uses whichever algorithm the listing's hash length dictates.
 2. **`create`** prepares the instance directory: a fresh per-instance SSH
-   keypair, cloud-init seed data (user `dev`, your public key, a 2 GB
-   swapfile, Node.js matching your host major), and a sparse qcow2 overlay
-   disk backed by the pristine cached image. Re-running `create` is safe:
-   existing artifacts are kept.
+   keypair, cloud-init seed data (user `dev`, your public key, a 2 GB swapfile, Node.js matching your host major), and a sparse qcow2 overlay disk backed by the pristine cached image. Re-running `create` is safe: existing artifacts are kept.
 3. **`start`** boots the VM headless (QEMU) with the seed served over a
-   loopback HTTP endpoint the guest fetches at first boot. It fails fast
-   (within seconds) if QEMU itself exits, and writes boot output to
-   `boot.log` in the instance directory.
+   loopback HTTP endpoint the guest fetches at first boot. It fails fast (within seconds) if QEMU itself exits, and writes boot output to `boot.log` in the instance directory.
 4. **`wait`** blocks until an *authenticated* SSH session succeeds — an
-   open port is not proof. Progress is one dot per probe; only a real
-   timeout surfaces the last SSH error. If the seed server dies, `wait`
-   fails immediately with its log tail instead of burning the whole
-   timeout.
+   open port is not proof. Progress is one dot per probe; only a real timeout surfaces the last SSH error. If the seed server dies, `wait` fails immediately with its log tail instead of burning the whole timeout.
 5. **`run`** executes a command inside the guest over SSH and streams its
    output; the exit code is the guest command's.
 6. **`stop`** asks the guest to power off, waits briefly, then force-kills
    any survivors and clears the state file.
 
-The parallel Debian instance works identically:
-`node scripts/vm.mjs --instance debian fetch debian-13` (or just `fetch`
-with no arguments to fetch every catalog image), then the same verbs with
-`--instance debian`. See [Images & Instances](/user/images-and-instances/)
-for instance profiles, ports, and state layout.
+The parallel Debian instance works identically: `node scripts/vm.mjs --instance debian fetch debian-13` (or just `fetch` with no arguments to fetch every catalog image), then the same verbs with `--instance debian`. See [Images & Instances](/user/images-and-instances/) for instance profiles, ports, and state layout.
 
 ## The TUI in ten seconds
 
@@ -135,11 +102,7 @@ for instance profiles, ports, and state layout.
 node scripts/tui.mjs
 ```
 
-A three-pane live control surface: numbered actions on the left (keys
-`1`–`9` fire them directly), DETAILS & STATUS on the right, and the
-streaming CONSOLE below. `Tab`/`←`/`→` switch instance, `B` cycles
-QEMU → Docker → Podman, `R` refreshes status, `q` or `Esc` quits. The full guide — prompts,
-scrollback, resize behaviour — is [The TUI](/user/tui/).
+A three-pane live control surface: numbered actions on the left (keys `1`–`9` fire them directly), DETAILS & STATUS on the right, and the streaming CONSOLE below. `Tab`/`←`/`→` switch instance, `B` cycles QEMU → Docker → Podman, `R` refreshes status, `q` or `Esc` quits. The full guide — prompts, scrollback, resize behaviour — is [The TUI](/user/tui/).
 
 ## Updating
 
@@ -148,9 +111,7 @@ git pull
 npm install
 ```
 
-Test suites and any cached images carry over; instance disks are untouched
-by updates. To reprovision an instance from scratch, `reset` it (discards
-its disk and state; the next `create` starts clean).
+Test suites and any cached images carry over; instance disks are untouched by updates. To reprovision an instance from scratch, `reset` it (discards its disk and state; the next `create` starts clean).
 
 ## Containers instead of QEMU
 
@@ -160,11 +121,7 @@ node scripts/vm.mjs --backend docker start
 node scripts/vm.mjs --backend docker run uname -a
 ```
 
-Same verbs, same instance names; containers use the distro's own container
-images (`ubuntu:24.04`, `debian:trixie`, `fedora:44`) fetched by the engine
-first use.
-Read [Backends](/user/backends/) before choosing — the fidelity trade-offs
-matter for filesystem/kernel-sensitive tests.
+Same verbs, same instance names; containers use the distro's own container images (`ubuntu:24.04`, `debian:trixie`, `fedora:44`) fetched by the engine first use. Read [Backends](/user/backends/) before choosing — the fidelity trade-offs matter for filesystem/kernel-sensitive tests.
 
 ## Next steps
 

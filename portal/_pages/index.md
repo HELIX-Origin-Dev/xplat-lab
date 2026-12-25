@@ -17,15 +17,9 @@ hero:
       url: https://github.com/HELIX-Origin-Dev/XPlat-Lab
 ---
 
-**XPlat Lab** gives you named, repeatable Ubuntu, Debian, and Fedora environments for
-testing software where it will actually run — with the images downloaded on
-demand and checked against the distro's own published checksums.
+**XPlat Lab** gives you named, repeatable Ubuntu, Debian, and Fedora environments for testing software where it will actually run — with the images downloaded on demand and checked against the distro's own published checksums.
 
-Nothing huge lives in the repository. Cloud images are fetched and verified at
-first use (and re-verified on every `fetch`); the tool itself is a small set of
-dependency-light Node.js scripts. Instance state — keys, disks, logs — lives
-in per-machine directories outside the source tree, resolved portably (see
-[Getting Started](/user/getting-started/#configuration)).
+Nothing huge lives in the repository. Cloud images are fetched and verified at first use (and re-verified on every `fetch`); the tool itself is a small set of dependency-light Node.js scripts. Instance state — keys, disks, logs — lives in per-machine directories outside the source tree, resolved portably (see [Getting Started](/user/getting-started/#configuration)).
 
 ```mermaid
 flowchart LR
@@ -45,16 +39,11 @@ flowchart LR
 ![XPlat Lab TUI — three-pane layout](/assets/img/tui-preview.png)
 ## What it is for
 
-- Testing software against **real Linux filesystem and kernel behaviour** —
-  filename semantics, packaging edge cases, path handling — not approximations.
-- Verifying **packaging** (AppImage, `.deb`, tarballs) inside the environment
-  it targets, not just on the build host.
-- Reproducing *"works on my machine"* precisely and repeatably: the same
-  named instance, the same image hash, every time.
-- Running your **test suites in Linux** from a Windows, macOS, or Linux host —
-  locally via QEMU or a container backend (Docker/Podman), or in CI via the org test gate.
-- Keeping **multiple environments side by side** (Ubuntu, Debian, Fedora — amd64 and arm64 images) with one
-  command surface: `fetch`, `create`, `start`, `run`, `ssh`, `stop`, `reset`.
+- Testing software against **real Linux filesystem and kernel behaviour** — filename semantics, packaging edge cases, path handling — not approximations.
+- Verifying **packaging** (AppImage, `.deb`, tarballs) inside the environment it targets, not just on the build host.
+- Reproducing *"works on my machine"* precisely and repeatably: the same named instance, the same image hash, every time.
+- Running your **test suites in Linux** from a Windows, macOS, or Linux host — locally via QEMU or a container backend (Docker/Podman), or in CI via the org test gate.
+- Keeping **multiple environments side by side** (Ubuntu, Debian, Fedora — amd64 and arm64 images) with one command surface: `fetch`, `create`, `start`, `run`, `ssh`, `stop`, `reset`.
 
 ## Backends at a glance
 
@@ -65,8 +54,7 @@ flowchart LR
 | RAM | 1.5 GB guest by default | `--memory` cap, usually far less |
 | Best for | Filesystem/kernel/packaging truth | Quick iteration, most suites |
 
-All backends expose the **same verbs**; only the executor changes
-(`--backend docker|podman`). See [Backends](/user/backends/) for the deep dive.
+All backends expose the **same verbs**; only the executor changes (`--backend docker|podman`). See [Backends](/user/backends/) for the deep dive.
 
 ## Quick taste
 

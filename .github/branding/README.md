@@ -4,12 +4,9 @@ Official branding assets for **xplat-lab** by **HELIX Origin**.
 
 ![xplat-lab Banner](banners/readme-banner-1280x320-dark.png)
 
-Every image ships in **two variants** — `-dark` and `-light` — for dark and
-light surfaces (the project portals select by theme). The drop-in files
-`.github/social-preview.png` and `logo/favicon.ico` are the dark variant.
+Every image ships in **two variants** — `-dark` and `-light` — for dark and light surfaces (the project portals select by theme). The drop-in files `.github/social-preview.png` and `logo/favicon.ico` are the dark variant.
 
-Social cards are **brand-only** (mark + feature panel) — no UI screenshots,
-version numbers, or account claims, so they never go stale.
+Social cards are **brand-only** (mark + feature panel) — no UI screenshots, version numbers, or account claims, so they never go stale.
 
 ## Color Palette
 
@@ -75,12 +72,7 @@ version numbers, or account claims, so they never go stale.
 
 ### 4. Platform Icon Bundles (`icons/`)
 
-Canonical **dark** bundle set (plus `icons/fullbleed-master-1024.png`, the
-opaque full-bleed source for macOS/iOS/Android). `.ico` files are dark-only
-by design: an ICO cannot reliably follow the OS light/dark setting, so
-system-aware switching belongs to the host app's resource layer (Windows
-resource DLL, macOS asset catalogs, Android values-night, …) — projects wire
-the matching generated variant in at packaging time.
+Canonical **dark** bundle set (plus `icons/fullbleed-master-1024.png`, the opaque full-bleed source for macOS/iOS/Android). `.ico` files are dark-only by design: an ICO cannot reliably follow the OS light/dark setting, so system-aware switching belongs to the host app's resource layer (Windows resource DLL, macOS asset catalogs, Android values-night, …) — projects wire the matching generated variant in at packaging time.
 
 | Bundle | Contents | Wire into |
 | --- | --- | --- |
