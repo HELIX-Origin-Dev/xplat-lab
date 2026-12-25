@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+Cross-platform native layer, per-OS launchers (`bin/xplat*`), `doctor` diagnostics, host-guest `cp`/`copy`, and `@helix-origin-dev/helix-tui` TUI adoption.
+
 ### Added
 
 - **Per-OS native platform layer (`src/platform/{linux,macos,windows}.mjs`):** isolates host binary discovery, hypervisor probes (`/dev/kvm` access check on Linux, `sysctl kern.hv_support` on macOS, WHPX probe on Windows), machine defaults, container engine preferences, and process-tree kills behind `src/platform.mjs`.
@@ -64,4 +68,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Portable root resolution: environment variables, `xplat.local.json`, or `~/.xplat` defaults — nothing machine-specific in tracked files.
 - Dependency-free `node:test` unit suite and a portal documentation site.
 
-[Unreleased]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/compare/v0.3.0...HEAD [0.3.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.3.0 [0.2.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.2.0 [0.1.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.1.0
+[Unreleased]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/compare/v0.4.0...HEAD
+
+[0.4.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.4.0
+
+[0.3.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.3.0
+
+[0.2.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.2.0
+
+[0.1.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.1.0

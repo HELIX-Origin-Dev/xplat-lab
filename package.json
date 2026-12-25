@@ -1,6 +1,6 @@
 {
   "name": "xplat-lab",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Fetchable, checksum-verified cross-platform test environments (Linux, Windows, Android) with headless visual snapshots, TUI, and native per-platform launchers.",
   "type": "module",
   "bin": {
