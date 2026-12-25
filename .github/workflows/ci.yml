@@ -1,4 +1,4 @@
-# CI — thin trigger into the org test gate (helix-test-lab).
+# CI — thin trigger into the org test gate (helix-forge).
 # All test logic lives in the lab's gate profiles; this file only names
 # the repo, the ref, and the profile. The unit suite runs on
 # windows-latest, ubuntu-latest and macos-latest. VM lifecycle checks
