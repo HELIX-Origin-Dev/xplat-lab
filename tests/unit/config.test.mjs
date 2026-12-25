@@ -12,18 +12,20 @@ import {
 } from '../../src/config.mjs';
 
 describe('image catalog', () => {
-  it('names a checksum source for every image', () => {
+  it('names a checksum source for every cloud image', () => {
     for (const [name, image] of Object.entries(IMAGES)) {
-      assert.ok(image.url.startsWith('https://'), `${name} must fetch over https`);
-      assert.ok(image.checksumUrl.startsWith('https://'), `${name} checksums must be https`);
       assert.ok(image.file.length > 0, `${name} must declare its cache filename`);
       assert.ok(image.distro.length > 0, `${name} must declare its distro label`);
+      if (image.localOnly) continue;
+      assert.ok(image.url.startsWith('https://'), `${name} must fetch over https`);
+      assert.ok(image.checksumUrl.startsWith('https://'), `${name} checksums must be https`);
       assert.ok(image.checksumPattern instanceof RegExp, `${name} needs a checksum pattern`);
     }
   });
 
   it('has a checksum pattern that uniquely targets its own file', () => {
     for (const image of Object.values(IMAGES)) {
+      if (image.localOnly) continue;
       assert.ok(
         image.checksumPattern.test(image.file),
         `${image.file} must match its own checksum pattern`

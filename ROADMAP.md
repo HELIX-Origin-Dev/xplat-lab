@@ -75,3 +75,14 @@ zero-dependency ANSI core) and its on-demand real-Linux verification tool:
 the test lab's hosted runners cover the gate's Linux leg, while XPlat Lab
 covers deep host-side verification (filesystem semantics, VM behaviour)
 that hosted runners structurally cannot.
+
+The split is deliberate — runners for what they can realistically
+provide, VMs for what they cannot: routine build/test proof runs on
+hosted runners (including the lab's manual-dispatch Linux/macOS
+sandbox workflows for ad-hoc commands, and hosted Mac runners as plain
+jobs for darwin verification — a local macOS VM is licence- and
+hardware-bound to Apple machines, and hosted runners need no nesting
+for build/test work). XPlat Lab VMs remain for the structural gaps:
+non-Ubuntu distributions (Debian/Fedora), arm64 guests, kernel/boot
+behaviour, persistent named instances with snapshots, and offline
+repeatability on the dev host.

@@ -20,6 +20,7 @@
  * Everything binds to loopback; nothing is exposed to the LAN.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import http from 'node:http';
@@ -29,6 +30,12 @@ import { NODE_MAJOR, QEMU_EXE, QEMU_IMG, imageFile } from '../config.mjs';
 import { t } from '../i18n/index.mjs';
 import { accelFor, killTree, pidAlive, sleepSyncMs } from '../platform.mjs';
 import { remoteCommand } from '../util.mjs';
+import {
+  buildLinuxVisualScript,
+  buildWindowsVisualScript,
+  extractBase64Png,
+  qmpScreendump,
+} from '../visual.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -120,9 +127,30 @@ export function buildQemuBackend(instance, entryScript, dir, instanceKey) {
     }
   };
 
+  /**
+   * OpenSSH on POSIX refuses private keys whose mode exposes group/other
+   * bits (common when `instancesDir` lives on an NTFS/exFAT volume). Mirror
+   * the key to a 0600 copy in the OS temp dir only when permissions are loose.
+   */
+  const usableKeyPath = () => {
+    if (process.platform === 'win32') return P.key;
+    try {
+      const mode = fs.statSync(P.key).mode & 0o777;
+      if ((mode & 0o077) === 0) return P.key;
+      const keyDir = path.join(os.tmpdir(), 'xplat-keys');
+      fs.mkdirSync(keyDir, { recursive: true, mode: 0o700 });
+      const staged = path.join(keyDir, `${instance.name}.id_ed25519`);
+      fs.writeFileSync(staged, fs.readFileSync(P.key), { mode: 0o600 });
+      fs.chmodSync(staged, 0o600);
+      return staged;
+    } catch {
+      return P.key;
+    }
+  };
+
   const sshArgs = (extra = []) => [
     '-p', String(instance.sshPort),
-    '-i', P.key,
+    '-i', usableKeyPath(),
     '-o', `UserKnownHostsFile=${P.knownHosts}`,
     '-o', 'StrictHostKeyChecking=accept-new',
     '-o', 'ConnectTimeout=5',
@@ -175,6 +203,12 @@ write_files:
         curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash -
         apt-get install -y nodejs
       fi
+      # Headless visual testing stack (Xvfb + scrot) for screenshot snapshots.
+      if command -v apt-get >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb scrot dbus-x11 || true
+      elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y xorg-x11-server-Xvfb scrot dbus-x11 || true
+      fi
       {
         node --version
         npm --version
@@ -199,9 +233,18 @@ runcmd:
       fs.mkdirSync(P.dir, { recursive: true });
       if (!fs.existsSync(QEMU_EXE)) die(t('qemu-need-qemu', { path: QEMU_EXE }));
       if (!fs.existsSync(QEMU_IMG)) die(t('qemu-need-img', { path: QEMU_IMG }));
-      if (!fs.existsSync(baseImage)) die(t('qemu-need-image', { path: baseImage }));
-      generateKey();
-      writeSeedFiles();
+      if (instance.guestOs === 'windows') {
+        if (!fs.existsSync(baseImage)) {
+          die(
+            `Windows base image not found: ${baseImage} — place a prepared Windows qcow2 (with OpenSSH server enabled) at that path, then re-run create.`
+          );
+        }
+        generateKey();
+      } else {
+        if (!fs.existsSync(baseImage)) die(t('qemu-need-image', { path: baseImage }));
+        generateKey();
+        writeSeedFiles();
+      }
       if (fs.existsSync(P.disk)) {
         log(t('qemu-disk-exists', { path: P.disk }));
         return;
@@ -237,30 +280,37 @@ runcmd:
       if (!fs.existsSync(P.disk)) die(t('qemu-no-disk'));
       if (readState()) log(t('qemu-already-state'));
 
-      const serveLogFd = fs.openSync(P.serveLog, 'a');
-      const serve = spawn(
-        process.execPath,
-        // The seed server is a fresh CLI invocation: it needs the instance
-        // KEY (e.g. "ubuntu"), not the display name ("xplat-ubuntu") —
-        // passing the name made it die with "unknown instance" and the
-        // guest waited forever for cloud-init data that never arrived.
-        [entryScript, 'serve', '--instance', instanceKey],
-        { detached: true, stdio: ['ignore', serveLogFd, serveLogFd] }
-      );
-      serve.unref();
+      const isWindows = instance.guestOs === 'windows';
+      let servePid = null;
+      if (!isWindows) {
+        const serveLogFd = fs.openSync(P.serveLog, 'a');
+        const serve = spawn(
+          process.execPath,
+          [entryScript, 'serve', '--instance', instanceKey],
+          { detached: true, stdio: ['ignore', serveLogFd, serveLogFd] }
+        );
+        serve.unref();
+        servePid = serve.pid;
+      }
 
       const args = [
         '-name', instance.name,
-        '-machine', 'q35,kernel-irqchip=off',
+        '-machine', process.platform === 'win32' ? 'q35,kernel-irqchip=off' : 'q35',
         '-accel', accelFor(), // whpx (Windows) / kvm (Linux) / hvf (macOS); tcg elsewhere
         '-cpu', 'max', // fallback 'qemu64' on CPUID faults
         '-smp', String(instance.cpus),
         '-m', String(instance.ramMb),
-        '-drive', `file=${P.disk},if=virtio,format=qcow2`,
+        '-drive', `file=${P.disk},if=${isWindows ? 'ide' : 'virtio'},format=qcow2`,
         '-netdev', `user,id=n0,hostfwd=tcp:127.0.0.1:${instance.sshPort}-:22`,
-        '-device', 'virtio-net-pci,netdev=n0',
-        '-smbios', `type=1,serial=ds=nocloud;s=http://10.0.2.2:${instance.seedPort}/`,
+        '-device', `${isWindows ? 'e1000' : 'virtio-net-pci'},netdev=n0`,
+        ...(isWindows
+          ? []
+          : ['-smbios', `type=1,serial=ds=nocloud;s=http://10.0.2.2:${instance.seedPort}/`]),
+        ...(isWindows ? ['-vga', 'std'] : []),
         '-display', 'none',
+        ...(instance.qmpPort
+          ? ['-qmp', `tcp:127.0.0.1:${instance.qmpPort},server=on,wait=off`]
+          : []),
         '-chardev', `file,id=ser0,path=${P.bootLog}`,
         '-serial', 'chardev:ser0', // file only — see header (stdio discards on Windows)
         '-monitor', 'none',
@@ -278,10 +328,10 @@ runcmd:
 
       await sleep(2000); // fast-fail window
       if (!pidAlive(qemu.pid)) {
-        killTree(serve.pid);
+        if (servePid) killTree(servePid);
         die(t('qemu-exited-at-startup', { log: P.bootLog }));
       }
-      if (!pidAlive(serve.pid)) {
+      if (servePid && !pidAlive(servePid)) {
         killTree(qemu.pid);
         die(t('qemu-serve-died', { log: P.serveLog }));
       }
@@ -289,12 +339,12 @@ runcmd:
       fs.writeFileSync(
         P.state,
         JSON.stringify(
-          { qemuPid: qemu.pid, servePid: serve.pid, startedAt: new Date().toISOString() },
+          { qemuPid: qemu.pid, servePid, startedAt: new Date().toISOString() },
           null,
           2
         )
       );
-      log(t('qemu-started', { qemuPid: qemu.pid, servePid: serve.pid }));
+      log(t('qemu-started', { qemuPid: qemu.pid, servePid: servePid ?? 0 }));
     },
 
     async wait(timeoutSec = 420) {
@@ -399,6 +449,7 @@ runcmd:
         captureSnapshot();
       }
       fs.rmSync(P.state, { force: true });
+      fs.rmSync(P.pidFile, { force: true });
       log(t('qemu-stopped'));
     },
 
@@ -435,6 +486,49 @@ runcmd:
 
     ssh() {
       return spawnSync('ssh', sshArgs(), { stdio: 'inherit' }).status ?? 1;
+    },
+
+    async screenshot(outPath, opts = {}) {
+      fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+      const isWindows = instance.guestOs === 'windows';
+      if (opts.framebuffer || (isWindows && !opts.sshCapture && instance.qmpPort)) {
+        if (!instance.qmpPort) die('QMP port not configured for this instance');
+        if (opts.command) {
+          this.run(isWindows ? ['powershell', '-NoProfile', '-Command', opts.command] : ['sh', '-lc', opts.command]);
+          const delayMs = Math.max(0, Number(opts.delaySec ?? 4) * 1000);
+          if (delayMs > 0) await sleep(delayMs);
+        }
+        await qmpScreendump(instance.qmpPort, outPath);
+        const bytes = fs.statSync(outPath).size;
+        log(t('visual-saved', { path: outPath, bytes }));
+        return 0;
+      }
+
+      const script = isWindows
+        ? buildWindowsVisualScript({ command: opts.command, delaySec: opts.delaySec })
+        : buildLinuxVisualScript({
+            command: opts.command,
+            display: opts.display,
+            geometry: opts.geometry,
+            delaySec: opts.delaySec,
+          });
+      const remoteCmd = isWindows
+        ? ['powershell', '-NoProfile', '-Command', script]
+        : ['bash', '-lc', script];
+      const res = spawnSync('ssh', sshArgs(remoteCmd), {
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: 300_000,
+      });
+      if (res.status !== 0) {
+        process.stderr.write(res.stderr || '');
+        die(`headless screenshot failed (exit ${res.status ?? 1})`);
+      }
+      const png = extractBase64Png(res.stdout);
+      if (!png) die('guest did not emit a valid PNG snapshot payload');
+      fs.writeFileSync(outPath, png);
+      log(t('visual-saved', { path: outPath, bytes: png.length }));
+      return 0;
     },
   };
 }

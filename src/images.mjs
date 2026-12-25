@@ -81,6 +81,11 @@ export function fetchImage(imageName) {
     );
   }
 
+  if (image.localOnly) {
+    log(`${imageName}: local/SDK-managed image (${image.distro}) — place ${image.file} in ${ROOTS.cache} or run create for AVD setup.`);
+    return imageFile(imageName);
+  }
+
   fs.mkdirSync(ROOTS.cache, { recursive: true });
   const target = imageFile(imageName);
 

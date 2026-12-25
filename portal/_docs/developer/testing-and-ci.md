@@ -61,12 +61,12 @@ whatever harness your organisation standardises on; the requirement is
 ## CI (Windows + Linux matrix)
 
 `.github/workflows/ci.yml` is a thin trigger into the org test gate —
-the reusable `test-matrix` workflow in `HELIX-Origin-Dev/helix-test-lab`:
+the reusable `test-matrix` workflow in `HELIX-Origin-Dev/HELIX-Forge`:
 
 ```yaml
 jobs:
   cross-platform:
-    uses: HELIX-Origin-Dev/helix-test-lab/.github/workflows/test-matrix.yml@main
+    uses: HELIX-Origin-Dev/HELIX-Forge/.github/workflows/test-matrix.yml@main
     with:
       repository: ${{ github.repository }}
       ref: ${{ github.sha }}

@@ -112,6 +112,17 @@ export const IMAGES = {
     file: 'Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2',
     distro: 'Fedora Cloud 44',
   },
+  // Local/SDK-managed images (not fetched from a public cloud checksum URL):
+  'windows-11-eval': {
+    localOnly: true,
+    file: 'windows-11-eval.qcow2',
+    distro: 'Windows 11 (local qcow2)',
+  },
+  'android-35-x86_64': {
+    localOnly: true,
+    file: 'android-35-x86_64.avd',
+    distro: 'Android 15 (API 35, x86_64)',
+  },
 };
 
 /**
@@ -122,34 +133,40 @@ export const IMAGES = {
 const BASE_INSTANCES = {
   ubuntu: {
     name: 'xplat-ubuntu',
+    guestOs: 'linux',
     image: 'ubuntu-24.04',
     ramMb: 1536,
     cpus: 2,
     diskVirtualSize: '20G', // sparse: only written blocks occupy host disk
     sshPort: 2222, // loopback only
     seedPort: 18888, // loopback only; avoid 8000 — dev tools habitually bind it
+    qmpPort: 14442, // loopback QMP socket for headless screendump
     user: 'dev',
     instanceId: 'iid-xplat-ubuntu-001',
   },
   debian: {
     name: 'xplat-debian',
+    guestOs: 'linux',
     image: 'debian-13',
     ramMb: 1536,
     cpus: 2,
     diskVirtualSize: '20G',
     sshPort: 2223,
     seedPort: 18889,
+    qmpPort: 14443,
     user: 'dev',
     instanceId: 'iid-xplat-debian-001',
   },
   fedora: {
     name: 'xplat-fedora',
+    guestOs: 'linux',
     image: 'fedora-44',
     ramMb: 1536,
     cpus: 2,
     diskVirtualSize: '20G',
     sshPort: 2224,
     seedPort: 18890,
+    qmpPort: 14444,
     user: 'dev',
     instanceId: 'iid-xplat-fedora-001',
   },
@@ -157,25 +174,60 @@ const BASE_INSTANCES = {
   // from the host arch); on x86_64 hosts they exist for reference only.
   'ubuntu-arm': {
     name: 'xplat-ubuntu-arm',
+    guestOs: 'linux',
     image: 'ubuntu-24.04-arm64',
     ramMb: 1536,
     cpus: 2,
     diskVirtualSize: '20G',
     sshPort: 2225,
     seedPort: 18891,
+    qmpPort: 14445,
     user: 'dev',
     instanceId: 'iid-xplat-ubuntu-arm-001',
   },
   'debian-arm': {
     name: 'xplat-debian-arm',
+    guestOs: 'linux',
     image: 'debian-13-arm64',
     ramMb: 1536,
     cpus: 2,
     diskVirtualSize: '20G',
     sshPort: 2226,
     seedPort: 18892,
+    qmpPort: 14446,
     user: 'dev',
     instanceId: 'iid-xplat-debian-arm-001',
+  },
+  // Headless Windows VM (QEMU + loopback QMP screendump + OpenSSH).
+  windows: {
+    name: 'xplat-windows',
+    guestOs: 'windows',
+    image: 'windows-11-eval',
+    ramMb: 2048,
+    cpus: 2,
+    diskVirtualSize: '40G',
+    sshPort: 2227,
+    seedPort: 18893,
+    qmpPort: 14447,
+    user: 'dev',
+    instanceId: 'iid-xplat-windows-001',
+  },
+  // Headless Android AVD (emulator -no-window + adb screencap).
+  android: {
+    name: 'xplat-android',
+    guestOs: 'android',
+    defaultBackend: 'android',
+    image: 'android-35-x86_64',
+    avdName: 'xplat-android-35',
+    systemImage: 'system-images;android-35;google_apis;x86_64',
+    ramMb: 1536,
+    cpus: 2,
+    diskVirtualSize: '8G',
+    sshPort: 2228,
+    seedPort: 18894,
+    adbPort: 5554,
+    user: 'shell',
+    instanceId: 'iid-xplat-android-001',
   },
 };
 

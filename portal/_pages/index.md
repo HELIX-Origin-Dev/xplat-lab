@@ -14,7 +14,7 @@ hero:
       url: /user/getting-started/
       style: primary
     - label: GitHub Repository
-      url: https://github.com/HELIX-Origin-Dev/xplat-lab
+      url: https://github.com/HELIX-Origin-Dev/XPlat-Lab
 ---
 
 **XPlat Lab** gives you named, repeatable Ubuntu, Debian, and Fedora environments for

@@ -36,7 +36,7 @@ functional); see [Troubleshooting](/user/troubleshooting/).
 ## Install
 
 ```
-git clone https://github.com/HELIX-Origin-Dev/xplat-lab.git
+git clone https://github.com/HELIX-Origin-Dev/XPlat-Lab.git
 cd xplat-lab
 npm install
 ```

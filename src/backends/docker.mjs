@@ -18,10 +18,12 @@
  *  - systemd is not PID 1 unless the image is run with it (not needed here).
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { t } from '../i18n/index.mjs';
 import { remoteCommand } from '../util.mjs';
+import { buildLinuxVisualScript, extractBase64Png } from '../visual.mjs';
 
 const CONTAINER_IMAGES = {
   'ubuntu-24.04': 'ubuntu:24.04',
@@ -154,6 +156,31 @@ export function buildContainerBackend(instance, dir, engine = 'docker') {
     ssh() {
       // No SSH in container mode — an interactive shell is the equivalent.
       return docker(['exec', '-it', container, 'bash', '-l']).status ?? 1;
+    },
+
+    async screenshot(outPath, opts = {}) {
+      if (!running()) die(t('docker-not-running'));
+      fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+      const script = buildLinuxVisualScript({
+        command: opts.command,
+        display: opts.display,
+        geometry: opts.geometry,
+        delaySec: opts.delaySec,
+      });
+      const res = spawnSync(engine, ['exec', container, 'bash', '-lc', script], {
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: 300_000,
+      });
+      if (res.status !== 0) {
+        process.stderr.write(res.stderr || '');
+        die(`headless container screenshot failed (exit ${res.status ?? 1})`);
+      }
+      const png = extractBase64Png(res.stdout);
+      if (!png) die('container did not emit a valid PNG snapshot payload');
+      fs.writeFileSync(outPath, png);
+      log(t('visual-saved', { path: outPath, bytes: png.length }));
+      return 0;
     },
   };
 }

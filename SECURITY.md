@@ -28,7 +28,7 @@ If you discover a security flaw — such as an image verification gap, a
 service escaping loopback, or unsafe command construction — please report it
 responsibly:
 
-- Open a **Private Security Advisory** on [GitHub Security Advisories](https://github.com/HELIX-Origin-Dev/xplat-lab/security/advisories/new).
+- Open a **Private Security Advisory** on [GitHub Security Advisories](https://github.com/HELIX-Origin-Dev/XPlat-Lab/security/advisories/new).
 - Do not publicly disclose vulnerabilities before a fix is published.
 - Include the command or backend involved, reproduction steps, and expected
   vs. actual behavior.

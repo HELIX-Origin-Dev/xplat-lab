@@ -36,7 +36,7 @@ export async function main(argv, entryScript) {
   };
 
   const instanceName = takeFlag('--instance') ?? DEFAULT_INSTANCE;
-  const backendName = takeFlag('--backend') ?? DEFAULT_BACKEND;
+  const backendName = takeFlag('--backend');
   const command = args.shift() ?? '';
 
   switch (command) {
@@ -81,6 +81,31 @@ export async function main(argv, entryScript) {
     case 'ssh': {
       const backend = createBackend(instanceName, backendName, entryScript);
       return backend.ssh();
+    }
+
+    case 'screenshot':
+    case 'snapshot': {
+      const cmd = takeFlag('--cmd');
+      const display = takeFlag('--display') ?? ':99';
+      const geometry = takeFlag('--geometry') ?? '1280x800x24';
+      const delaySec = Number(takeFlag('--delay') ?? 6);
+      const fbIdx = args.indexOf('--framebuffer');
+      const framebuffer = fbIdx !== -1;
+      if (framebuffer) args.splice(fbIdx, 1);
+      const sshIdx = args.indexOf('--ssh');
+      const sshCapture = sshIdx !== -1;
+      if (sshCapture) args.splice(sshIdx, 1);
+      const outPath = args[0];
+      if (!outPath) throw new Error('usage: screenshot <output.png> [--cmd <app>] [--delay <s>] [--geometry WxHxD] [--framebuffer]');
+      const backend = createBackend(instanceName, backendName, entryScript);
+      return await backend.screenshot(outPath, {
+        command: cmd,
+        display,
+        geometry,
+        delaySec,
+        framebuffer,
+        sshCapture,
+      });
     }
 
     default:

@@ -68,10 +68,11 @@ cli-help-commands =     node scripts/vm.mjs fetch [image…]          download +
     node scripts/vm.mjs images                 show the image cache
     node scripts/vm.mjs create|start|wait|status|stop|reset
     node scripts/vm.mjs run [--cwd <dir>] <command…>
+    node scripts/vm.mjs screenshot <out.png> [--cmd <app>] [--delay <s>]
     node scripts/vm.mjs ssh
 cli-help-flags =     --instance <name>   { $instances }
     --backend  <name>   { $backends }
-cli-backends-list = qemu (default, ground truth) | docker (optional) | podman (optional)
+cli-backends-list = qemu (default, ground truth) | docker (optional) | podman (optional) | android (AVD)
 
 # ── Generic words ────────────────────────────────────────────────────────
 generic-created = created.
@@ -139,3 +140,6 @@ docker-stopped = stopped.
 docker-reset = container removed — next create rebuilds from { $image }
 docker-cwd-requires = --cwd requires a directory
 docker-usage-run = usage: run [--cwd <dir>] <command…>
+
+# ── Headless visual snapshots ────────────────────────────────────────────
+visual-saved = snapshot saved: { $path } ({ $bytes } bytes)

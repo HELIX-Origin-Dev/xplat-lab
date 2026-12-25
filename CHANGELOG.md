@@ -56,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.xplat` defaults — nothing machine-specific in tracked files.
 - Dependency-free `node:test` unit suite and a portal documentation site.
 
-[Unreleased]: https://github.com/HELIX-Origin-Dev/xplat-lab/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/HELIX-Origin-Dev/xplat-lab/releases/tag/v0.3.0
-[0.2.0]: https://github.com/HELIX-Origin-Dev/xplat-lab/releases/tag/v0.2.0
-[0.1.0]: https://github.com/HELIX-Origin-Dev/xplat-lab/releases/tag/v0.1.0
+[Unreleased]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.3.0
+[0.2.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.2.0
+[0.1.0]: https://github.com/HELIX-Origin-Dev/XPlat-Lab/releases/tag/v0.1.0
